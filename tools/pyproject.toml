@@ -6,7 +6,7 @@ requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
     "fmvcore",
-    "numpy==2.5.4",
+    "numpy==2.5.5",
 ]
 
 [tool.uv.sources]

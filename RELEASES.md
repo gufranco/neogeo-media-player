@@ -1,3 +1,10 @@
+## [3.3.3](https://github.com/gufranco/neogeo-media-player/compare/v3.3.2...v3.3.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **docker:** repin ngdevkit to current builds ([188a876](https://github.com/gufranco/neogeo-media-player/commit/188a876bb5eafe3ce4b79c6f3c225a2249a32880))
+
 ## [3.3.2](https://github.com/gufranco/neogeo-media-player/compare/v3.3.1...v3.3.2) (2026-11-12)
 
 

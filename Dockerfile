@@ -1,4 +1,4 @@
-FROM ubuntu:26.04@sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc40d347b1115fb944 AS toolchain
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS toolchain
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\n' > /etc/apt/apt.conf.d/80retries
 
-ARG UBUNTU_SNAPSHOT=20261014T000000Z
+ARG UBUNTU_SNAPSHOT=20261216T000000Z
 ARG PPA_POOL=https://ppa.launchpadcontent.net/dciabrin/ngdevkit/ubuntu/pool/main/n
 ARG PPA_FILES=https://launchpad.net/~dciabrin/+archive/ubuntu/ngdevkit/+files
 ARG NGDEVKIT_TOOLCHAIN=ngdevkit-toolchain/ngdevkit-toolchain_0.1%2b202611221216-15%7eubuntu26.04.1_amd64.deb
@@ -20,15 +20,15 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends --snapshot "${UBUNTU_SNAPSHOT}" \
       autoconf=2.72-3.1ubuntu2 \
       automake=1:1.18.1-3build1 \
-      binutils=2.46-3ubuntu2 \
+      binutils=2.46-3ubuntu2.2 \
       cppcheck=2.19.0-3 \
-      curl=8.18.0-1ubuntu2.7 \
-      git=1:2.53.0-1ubuntu1 \
+      curl=8.18.0-1ubuntu2.8 \
+      git=1:2.53.0-1ubuntu1.2 \
       make=4.4.1-3 \
       pkg-config=2.5.1-4 \
       python3=3.14.3-0ubuntu2 \
-      rsync=3.4.1+ds1-7ubuntu0.3 \
-      zip=3.0-15ubuntu3 \
+      rsync=3.5.2+ds1-2ubuntu0.26.04.1 \
+      zip=3.0-15ubuntu3.1 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /tmp/ngdevkit

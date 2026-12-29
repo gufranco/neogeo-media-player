@@ -127,7 +127,7 @@ class TestBaking:
         captured = capsys.readouterr()
         assert captured.out.splitlines()[0] == "31 rungs measured, reference q17 = 49840 tiles"
         assert (
-            "  q05 failed: ['ValueError: cannot build a palette set from an empty tile batch']"
+            "  q05 failed: ['ValueError: synthetic.mp4 has no frames from 100 seconds on']"
             in captured.err.splitlines()
         )
 

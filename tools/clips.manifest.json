@@ -18,8 +18,8 @@
    "start": 0.0,
    "duration": 2.0,
    "quality": "q17",
-   "max_error": 0.00196,
-   "max_tiles_per_second": 2328
+   "max_error": 0.00099,
+   "max_tiles_per_second": 2628
   },
   {
    "key": "sintel-trailer",
@@ -40,8 +40,8 @@
    "start": 20.0,
    "duration": 2.0,
    "quality": "q17",
-   "max_error": 0.00102,
-   "max_tiles_per_second": 1585
+   "max_error": 0.00139,
+   "max_tiles_per_second": 1607
   },
   {
    "key": "popeye-for-president",
@@ -62,8 +62,8 @@
    "start": 60.0,
    "duration": 2.0,
    "quality": "q17",
-   "max_error": 0.00111,
-   "max_tiles_per_second": 895
+   "max_error": 0.00093,
+   "max_tiles_per_second": 977
   },
   {
    "key": "hong-kong-evening",
@@ -84,8 +84,8 @@
    "start": 2.0,
    "duration": 2.0,
    "quality": "q17",
-   "max_error": 0.00150,
-   "max_tiles_per_second": 5105
+   "max_error": 0.00096,
+   "max_tiles_per_second": 5586
   },
   {
    "key": "colourful-bird",
@@ -106,8 +106,8 @@
    "start": 4.0,
    "duration": 2.0,
    "quality": "q17",
-   "max_error": 0.00143,
-   "max_tiles_per_second": 7471
+   "max_error": 0.00125,
+   "max_tiles_per_second": 7531
   },
   {
    "key": "bhagoria-dance",
@@ -128,8 +128,8 @@
    "start": 4.0,
    "duration": 2.0,
    "quality": "q17",
-   "max_error": 0.00176,
-   "max_tiles_per_second": 6821
+   "max_error": 0.00149,
+   "max_tiles_per_second": 6352
   }
  ]
 }

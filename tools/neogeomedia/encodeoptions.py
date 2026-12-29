@@ -10,7 +10,7 @@ class EncodeOptions:
     palette_count: int = 240
     base_bank: int = 16
     keyframe_interval: int = 90
-    tolerance: float = 0.0005
+    tolerance: float = 0.00025
     scene_cut_ratio: float = 0.90
     candidates: int = 12
     sample_stride: int = 8

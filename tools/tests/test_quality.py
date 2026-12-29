@@ -59,7 +59,7 @@ class TestCapacity:
         ("name", "rate", "minutes"),
         [
             ("standard", 100_000.0, 10.48576),
-            ("extreme", 100_000.0, 39.718788),
+            ("extreme", 100_000.0, 33.078107),
             ("standard", 50_000.0, 20.97152),
         ],
         ids=["the reference rung", "a cheaper tier holds longer", "half the rate holds double"],
@@ -78,7 +78,7 @@ class TestCapacity:
 class TestSelection:
     @pytest.mark.parametrize(
         ("minutes", "name"),
-        [(1.0, "q01"), (2.0, "q01"), (20.0, "q32")],
+        [(1.0, "q01"), (2.0, "q01"), (20.0, "q29")],
         ids=["a short source gets the best tier", "two minutes still fit q01", "a long source"],
     )
     def test_a_longer_source_falls_down_the_ladder(self, minutes, name):
@@ -111,7 +111,7 @@ class TestSelection:
 
         # Assert
         assert fit is not None
-        assert fit.spare_minutes == pytest.approx(5.309287, abs=1e-6)
+        assert fit.spare_minutes == pytest.approx(4.688030, abs=1e-6)
         assert fit.trim_minutes == 0.0
 
 
@@ -125,8 +125,8 @@ class TestOvershoot:
 
         # Assert
         assert archival.fits is False
-        assert archival.overshoot == pytest.approx(2.916336, abs=1e-6)
-        assert archival.trim_minutes == pytest.approx(13.7)
+        assert archival.overshoot == pytest.approx(3.234863, abs=1e-6)
+        assert archival.trim_minutes == pytest.approx(14.316667)
 
     def test_trimming_by_the_reported_amount_makes_it_fit(self):
         # Arrange
@@ -211,7 +211,6 @@ class TestReferenceTier:
         tier = quality.tier_by_name("reference")
 
         # Assert
-        assert tier.chroma_weight == 1.0
         assert tier.frame_hold == 1
         assert tier.tolerance == finest
         assert tier.denoise == 0.0
@@ -328,7 +327,7 @@ class TestUnreachableHolds:
 
         # Assert
         assert fit is not None
-        assert fit.tier.name == "q33"
+        assert fit.tier.name == "q32"
 
 
 class TestAnchorChoice:

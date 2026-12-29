@@ -18,6 +18,7 @@ from tests.geolith_model import GeolithTileReader, StreamPlayer
 RASTER_WIDTH = 320
 RASTER_HEIGHT = 224
 MIN_SCALE_FACTOR = 2
+MAX_CAPTURE_FRAMES = 1 << 20
 
 TIE = 1e-9
 
@@ -40,7 +41,7 @@ def _decode_rgb(path: Path) -> bytes:
     ).stdout
 
 
-def stream_preview(path: Path) -> Iterator[np.ndarray]:
+def stream_preview(path: Path, *, limit: int = MAX_CAPTURE_FRAMES) -> Iterator[np.ndarray]:
     stride = RASTER_WIDTH * RASTER_HEIGHT * 3
     process = subprocess.Popen(
         ["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -48,11 +49,13 @@ def stream_preview(path: Path) -> Iterator[np.ndarray]:
     )
     output = cast("IO[bytes]", process.stdout)
     try:
-        while True:
+        for _ in range(limit + 1):
             payload = output.read(stride)
             if len(payload) < stride:
                 return
             yield np.frombuffer(payload, np.uint8).reshape(RASTER_HEIGHT, RASTER_WIDTH, 3)
+        msg = f"{path.name} runs past {limit} frames"
+        raise ValueError(msg)
     finally:
         output.close()
         process.wait()
@@ -96,7 +99,8 @@ def _palette_colors(blob: bytes) -> np.ndarray:
     r5 = ((words >> 8) & 0x0F) << 1 | ((words >> 14) & 1)
     g5 = ((words >> 4) & 0x0F) << 1 | ((words >> 13) & 1)
     b5 = (words & 0x0F) << 1 | ((words >> 12) & 1)
-    return ((r5 << 10) | (g5 << 5) | b5).astype(np.uint16)
+    colors: np.ndarray = ((r5 << 10) | (g5 << 5) | b5).astype(np.uint16)
+    return colors
 
 
 def _epoch_palettes(baked: Path, frame: int, colors: np.ndarray) -> tuple[int, np.ndarray]:

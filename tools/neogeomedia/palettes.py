@@ -278,28 +278,18 @@ def build_palette_set(
 
 
 class PaletteAssigner:
-    def __init__(
-        self, palette_set: PaletteSet, *, candidates: int = 0, dither: float = NO_DITHER
-    ) -> None:
-        ordered.check_strength(dither)
+    def __init__(self, palette_set: PaletteSet, *, candidates: int = 0) -> None:
         self._palette_set = palette_set
         self._candidates = min(candidates if candidates > 0 else len(palette_set), len(palette_set))
         grid = oklab_grid(palette_set.chroma_weight)
         total = len(palette_set)
         self._slot = np.zeros((total, grid.shape[0]), dtype=np.uint8)
         self._error = np.zeros((total, grid.shape[0]), dtype=np.float32)
-        picks = (total, grid.shape[0], ordered.PATTERN_CANDIDATES)
-        self._pattern = np.zeros(picks, dtype=np.uint8) if dither > NO_DITHER else None
         for index in range(total):
             palette_lab = grid[palette_set.colors[index]]
             distance = ((grid[:, None, :] - palette_lab[None, :, :]) ** 2).sum(axis=2)
             self._slot[index] = np.argmin(distance, axis=1).astype(np.uint8)
             self._error[index] = np.min(distance, axis=1).astype(np.float32)
-            if self._pattern is not None:
-                self._pattern[index] = ordered.pattern_candidates(
-                    grid, palette_lab, strength=dither
-                )
-        self._threshold = ordered.bayer_thresholds(TILE_PX).reshape(TILE_PIXELS)
         self._chunk = max(1, _ASSIGN_CHUNK_BYTES // (self._candidates * TILE_PIXELS * 4))
 
     def assign(self, tiles: npt.NDArray[np.uint16]) -> Assignment:
@@ -337,21 +327,13 @@ class PaletteAssigner:
         winner = np.argmin(errors, axis=1)
         rows = np.arange(pixels.shape[0])
         chosen = picks[rows, winner]
-        return chosen, errors[rows, winner], self._quantise(chosen, pixels) + 1
-
-    def _quantise(
-        self, chosen: npt.NDArray[np.int64], pixels: npt.NDArray[np.uint16]
-    ) -> npt.NDArray[np.uint8]:
-        if self._pattern is None:
-            return self._slot[chosen[:, None], pixels]
-        candidates = self._pattern[chosen[:, None], pixels]
-        return ordered.pattern_pick(candidates, self._threshold[None, :])
+        return chosen, errors[rows, winner], self._slot[chosen[:, None], pixels] + 1
 
     def _shortlist(self, tiles: npt.NDArray[np.uint16]) -> npt.NDArray[np.int64]:
         total = len(self._palette_set)
         if self._candidates >= total or self._palette_set.descriptors is None:
             return np.tile(np.arange(total), (tiles.shape[0], 1))
-        descriptors = _tile_descriptors(tiles)
+        descriptors = _tile_descriptors(tiles, self._palette_set.chroma_weight)
         centroids = self._palette_set.descriptors
         distance = _sqdist(descriptors, centroids)
         return np.argsort(distance, axis=1, kind="stable")[:, : self._candidates]

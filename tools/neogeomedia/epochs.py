@@ -92,6 +92,13 @@ def _epoch_step(epoch_seconds: float) -> int:
     return int(epoch_seconds * float(frames.VBLANK_FPS))
 
 
+def _own_rows(
+    grids: npt.NDArray[np.uint16], start: int, stop: int, stride: int
+) -> npt.NDArray[np.uint16]:
+    first = -(-start // stride)
+    return grids[first : max(first + 1, -(-stop // stride))]
+
+
 def epoch_samples(
     grids: npt.NDArray[np.uint16],
     *,
@@ -110,8 +117,8 @@ def epoch_samples(
     minimum = epoch_upload_frames(palette_count)
     starts = epoch_starts(grids, step, stride, total, floor=scene_cut_floor, minimum=minimum)
     buckets = [
-        (start, grids[start // stride : (min(start + step, total) + stride - 1) // stride])
-        for start in starts
+        (start, _own_rows(grids, start, stop, stride))
+        for start, stop in zip(starts, [*starts[1:], total], strict=True)
     ]
     samples = [
         (start, thin_sample(rows.reshape(-1, encode.TILE_PX, encode.TILE_PX), seed + start))

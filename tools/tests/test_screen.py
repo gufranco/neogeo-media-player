@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from neogeomedia import palettes, screen
+from neogeomedia import neocolor, palettes, screen
 from neogeomedia.dictionary import TileDictionary
 
 TILE = 16
@@ -99,7 +99,7 @@ class TestFidelity:
         _, assignment, refs = placed
         shown = screen.Screen(palette_set)
         shown.commit(np.array([0, 3]), np.array([1, 5]), refs, assignment, force=False)
-        source = shown.render.copy()
+        source = shown.shown.copy()
 
         # Act
         error = shown.fidelity(source)
@@ -109,13 +109,13 @@ class TestFidelity:
 
     def test_drift_is_zero_only_where_the_screen_matches(self, palette_set, placed):
         # Arrange
-        tiles, assignment, refs = placed
+        _, assignment, refs = placed
         shown = screen.Screen(palette_set)
         shown.commit(np.array([0]), np.array([1]), refs[:1], assignment, force=False)
-        source = shown.render.copy()
-        source[2, 2] = tiles[1]
+        source = neocolor.color_index_to_rgb(shown.colors())
+        source[2 * TILE : 3 * TILE, 5 * TILE : 6 * TILE] = 255
         targets = np.zeros((screen.GRID_ROWS, screen.GRID_COLS), dtype=bool)
-        targets[0, 1] = targets[2, 2] = True
+        targets[0, 1] = targets[2, 5] = True
 
         # Act
         drift = shown.drift(source, targets)

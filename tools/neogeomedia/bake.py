@@ -11,6 +11,7 @@ from typing import Any, Final, TypedDict
 import numpy as np
 import numpy.typing as npt
 from fmvcore import condition, ffmpeg, source
+from fmvcore.traits import Traits, traits_of
 
 from neogeomedia import (
     bakeargs,
@@ -28,6 +29,8 @@ from neogeomedia import (
     soundtrack,
 )
 from neogeomedia import stream as stream_mod
+from neogeomedia.encodeoptions import EncodeOptions
+from neogeomedia.palettes import DEFAULT_CHROMA_WEIGHT
 
 SECONDS_PER_MINUTE: Final = 60.0
 OVERRAN: Final = 4
@@ -176,7 +179,7 @@ def write_movie_bundle(target: Path, outcome: BakeOutcome) -> bundle.BundleLayou
 
 
 def _palette_sample(
-    request: BakeRequest,
+    request: BakeRequest, traits: Traits
 ) -> tuple[list[epochs.EpochSample] | None, npt.NDArray[np.uint16]]:
     sample_clip = frames.sample(
         request.source,
@@ -185,6 +188,7 @@ def _palette_sample(
         stride=max(1, request.sample_stride),
         denoise=request.denoise,
         motion_blur=request.motion_blur,
+        traits=traits,
     )
     sample_grids = encode.to_tiles(neocolor.rgb_to_color_index(sample_clip))
     del sample_clip
@@ -201,8 +205,8 @@ def _palette_sample(
     return epoch_samples, epochs.thin_sample(tiles, request.seed)
 
 
-def _encode_options(request: BakeRequest) -> encode.EncodeOptions:
-    return encode.EncodeOptions(
+def _encode_options(request: BakeRequest) -> EncodeOptions:
+    return EncodeOptions(
         palette_count=request.palette_count,
         base_bank=request.base_bank,
         keyframe_interval=request.keyframe_interval,
@@ -223,8 +227,8 @@ def _encode_options(request: BakeRequest) -> encode.EncodeOptions:
     )
 
 
-def _encode(request: BakeRequest) -> encode.EncodeResult:
-    epoch_samples, sample_tiles = _palette_sample(request)
+def _encode(request: BakeRequest, traits: Traits) -> encode.EncodeResult:
+    epoch_samples, sample_tiles = _palette_sample(request, traits)
     total = frames.frame_count(seconds=request.duration)
     writer = preview.open_writer(request.preview, total) if request.preview else None
     chunks = frames.stream(
@@ -233,6 +237,7 @@ def _encode(request: BakeRequest) -> encode.EncodeResult:
         duration=request.duration,
         denoise=request.denoise,
         motion_blur=request.motion_blur,
+        traits=traits,
     )
     result = encode.encode_stream(
         writer.watch(chunks) if writer else chunks,
@@ -302,7 +307,8 @@ def _write_cart_data(request: BakeRequest, result: encode.EncodeResult) -> dict[
 
 
 def run(request: BakeRequest) -> BakeOutcome:
-    result = _encode(request)
+    traits = traits_of(request.source, start=request.start, duration=request.duration)
+    result = _encode(request, traits)
     artifacts = _write_cart_data(request, result)
     stubs = codegen.write_stream_banks(
         request.build_dir, artifacts["stream"], result.stream.bank_count()
@@ -314,7 +320,7 @@ def run(request: BakeRequest) -> BakeOutcome:
         result=result,
         build_dir=request.build_dir,
         artifacts={**artifacts, **banks, **previewed},
-        bars=frames.bars(request.source, start=request.start, duration=request.duration),
+        bars=traits.bars,
     )
 
 
@@ -347,9 +353,7 @@ def _tier_knobs(args: argparse.Namespace, tier: quality.Tier | None, frame_hold:
         "frame_hold": frame_hold,
         "audio_rate_hz": _audio_rate_for(args),
         "denoise": bakeargs.pick(args.denoise, tier.denoise if tier else None, 0.0),
-        "chroma_weight": bakeargs.pick(
-            args.chroma_weight, tier.chroma_weight if tier else None, 1.0
-        ),
+        "chroma_weight": bakeargs.pick(args.chroma_weight, None, DEFAULT_CHROMA_WEIGHT),
         "quality": tier.name if tier is not None else args.quality,
         "tile_budget": bakeargs.pick(args.tile_budget, tile_budget, 0),
         "tolerance": bakeargs.pick(

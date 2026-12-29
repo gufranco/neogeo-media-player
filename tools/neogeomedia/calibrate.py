@@ -6,8 +6,10 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 from fmvcore import ffmpeg
+from fmvcore.traits import Traits, traits_of
 
 from neogeomedia import encode, frames, neocolor, palettes, quality
+from neogeomedia.encodeoptions import EncodeOptions
 
 DEFAULT_SAMPLE_COUNT: int = 24
 DEFAULT_SAMPLE_SECONDS: float = 3.0
@@ -42,10 +44,13 @@ def windowed_clip(
     windows: list[tuple[float, float]],
     *,
     start: float = 0.0,
+    traits: Traits | None = None,
 ) -> npt.NDArray[np.uint8]:
     return np.concatenate(
         [
-            np.concatenate(list(frames.stream(source, start=start + offset, duration=span)))
+            np.concatenate(
+                list(frames.stream(source, start=start + offset, duration=span, traits=traits))
+            )
             for offset, span in windows
         ]
     )
@@ -64,7 +69,8 @@ def _source_clip(
     if duration is not None:
         span_total = min(span_total, duration)
     windows = sample_windows(span_total, count=count, seconds=seconds)
-    return windowed_clip(source, windows, start=start)
+    traits = traits_of(source, start=start, duration=span_total)
+    return windowed_clip(source, windows, start=start, traits=traits)
 
 
 def _minutes(clip: npt.NDArray[np.uint8]) -> float:
@@ -127,9 +133,8 @@ def _encode_rate(
     sample = encode.to_tiles(neocolor.rgb_to_color_index(clip[::SAMPLE_EVERY]))
     result = encode.encode_stream(
         [clip],
-        encode.EncodeOptions(
+        EncodeOptions(
             collect_rendered=False,
-            chroma_weight=tier.chroma_weight,
             frame_hold=tier.frame_hold,
             tolerance=tier.tolerance,
             seed=seed,

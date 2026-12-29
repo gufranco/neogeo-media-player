@@ -51,7 +51,7 @@ read out of both emulators' decoders.
 
 | Claim | Command |
 |:--|:--|
-| The baker holds | `uv --project tools run ruff format --check tools/`, `ruff check tools/`, `mypy tools/neogeomedia tools/scripts` |
+| The baker holds | `uv --project tools run ruff format --check tools/`, `ruff check tools/`, `mypy --config-file tools/pyproject.toml tools/neogeomedia tools/scripts` |
 | The behaviour holds | `NEOGEOMEDIA_CC_REQUIRED=1 NEOGEOMEDIA_FFMPEG_REQUIRED=1 uv --project tools run python -m pytest tools/tests --cov=neogeomedia --cov=tools/scripts --cov-config=tools/pyproject.toml --cov-fail-under=100` |
 | A commit is clean | `.githooks/pre-commit`, installed once by `make hooks` |
 | The regression set holds | `uv --project tools run python tools/scripts/fetch_clips.py`, then the behaviour gate with `NEOGEOMEDIA_CLIPS_REQUIRED=1` |
@@ -89,11 +89,11 @@ are baked on every test run at rung q17 over a two-second window each. The
 manifest, [`tools/clips.manifest.json`](tools/clips.manifest.json), holds
 each film's identity, credit, licence, window and two ceilings: the displayed
 error and the tiles a second the bake may spend. The ceilings sit 15% above
-what the films measured on 2026-11-02 with the dither on by default, so a
-change has to make the picture or the dictionary measurably worse to fail,
-and ffmpeg differing slightly between this Mac and the runner does not. The
-displayed error is per pixel, so the dither raised it 3% to 23% by
-construction while the blurred error fell; a ceiling guards against a
+what the films measured on 2026-12-29 with tiles drawn by look, so a change
+has to make the picture or the dictionary measurably worse to fail, and
+ffmpeg differing slightly between this Mac and the runner does not. The
+displayed error is per pixel, so dots placed for the blurred look can raise
+it on a dark film while the picture gets closer; a ceiling guards against a
 regression and never judges a dither. Only the synthetic film is
 committed, in the core submodule as `fixtures/synthetic.mp4`; the rest are
 fetched and verified by SHA-256.
@@ -101,7 +101,7 @@ fetched and verified by SHA-256.
 [`tools/tests/test_golden.py`](tools/tests/test_golden.py) pins the encoder
 on a synthetic clip built in memory, so it does not depend on ffmpeg at all:
 stream size, tile count and displayed error, each within 0.5%. Raising the
-tolerance from 0.0005 to 0.0007 moves them by 7% to 17%.
+tolerance from 0.00025 to 0.00035 moves them by 3% to 11%.
 
 ## Running an emulator
 

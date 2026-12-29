@@ -13,7 +13,7 @@ from neogeomedia import content, epochs, frames, limits, quality
 DEFAULT_PALETTE_COUNT: Final = 240
 DEFAULT_BASE_BANK: Final = 16
 DEFAULT_KEYFRAME_INTERVAL: Final = 90
-DEFAULT_TOLERANCE: Final = 0.0005
+DEFAULT_TOLERANCE: Final = 0.00025
 DEFAULT_SCENE_CUT_RATIO: Final = 0.90
 DEFAULT_CANDIDATES: Final = 12
 PROFILE_SECONDS: Final = 30.0
@@ -268,11 +268,11 @@ def resolve_frame_hold(args: argparse.Namespace, tier: quality.Tier | None) -> i
 
 
 def measured_settings(args: argparse.Namespace) -> Measured:
-    profile = content.measure(args.source, duration=PROFILE_SECONDS)
+    profile = content.measure(args.source, start=args.start, duration=PROFILE_SECONDS)
     floor = (
         args.scene_cut_floor
         if args.scene_cut_floor is not None
-        else content.movement_floor(args.source)
+        else content.movement_floor(args.source, start=args.start)
     )
     epoch_seconds = (
         args.palette_epoch_seconds

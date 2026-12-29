@@ -390,9 +390,9 @@ the numbers say which settings are safe on this particular material.
 
 Two measurements, each tied to one decision:
 
-- Saturation, from `signalstats`. Colour weight is charged against the a and
-  b axes of the metric, so on washed-out material a low weight costs little
-  and on vivid material it costs a lot.
+- Saturation, from `signalstats`, printed so the owner can judge a
+  `--chroma-weight` override: on washed-out material a low weight costs
+  little and on vivid material it costs a lot.
 - Movement, from the source's own frame-to-frame slot distances. What counts
   as "this slot moved" decides when a scene cut fires, and a fixed threshold
   is not portable: 0.01 flagged 1% of slots on one film and 22% on another,
@@ -444,7 +444,9 @@ whole reel stops being per-scene at all.
 
 #### `movement_floor`
 
-How far a slot has to move on this source before it counts as moved.
+How far a slot has to move on this source before it counts as moved. A
+window past the end of the film has nothing to measure, and it is refused by
+name.
 
 
 ### [`neogeomedia/crom.py`](neogeomedia/crom.py)
@@ -556,6 +558,47 @@ The two C-ROM halves, padded to their final size.
 Unpack the stored patterns, for verification rather than for the ROM.
 
 
+### [`neogeomedia/drawing.py`](neogeomedia/drawing.py)
+
+Draw each tile so it looks like the film from a viewing distance.
+
+`PaletteAssigner` picks a palette and the nearest entry for every pixel, the
+plain tile. `Drawer` then hands the plain tile to the core's dot search,
+`fmvcore.dots.refine`, which moves pixels to other entries of the same palette
+while the tile gets closer to the film. Close is squared Oklab distance after
+the family's blur in linear light, plus `DOT_WEIGHT` times the per-pixel
+distance. The search sees the film's full colour around each tile, not the
+colour already rounded to the console's 15 bits, so the lost bits come back
+as dots.
+
+`DOT_WEIGHT` is 0.1. At 0.03 the blurred error fell another 2.3% and the
+per-pixel error rose 8.3%. A `--dither` strength below 1 divides the weight,
+so a weaker dither stays nearer the plain tile, and 0 returns the plain tile.
+
+Identical plain tiles must stay identical once drawn, or they stop interning
+as one. Every tile with the same palette and the same plain pixels therefore
+shares one drawing, kept for the epoch. A kept drawing is searched again
+when it looks worse than the plain tile would at its new place.
+
+On the six regression films at `q17`, over the same decoded frames, this and
+the redraw rule in `screen.py` cut the blurred error by 12.6% to 37.3%, 26.2%
+on average, and the per-pixel error by 15.3%, for 4.4% more tiles. The pattern
+dither they replace spent sixteen picks a colour without looking at the
+neighbouring pixels.
+
+#### `light_of`
+
+Bytes to linear light, through a table.
+
+#### `look_apart`
+
+How different two pictures look, pixel by pixel.
+
+#### `Drawer`
+
+One epoch's drawings, by palette and plain tile.
+
+
 ### [`neogeomedia/encode.py`](neogeomedia/encode.py)
 
 Turn vblank-rate frames into a tile dictionary and a command stream.
@@ -580,10 +623,6 @@ dictionary richness is C-ROM.
 
 Split frames of color indices into a (frame, row, col, y, x) grid.
 
-#### `from_tiles`
-
-Reassemble one grid of tiles into a full frame.
-
 #### `_new_dictionary`
 
 The dictionary this encode may fill, capped by any tile budget.
@@ -594,7 +633,9 @@ content down, but a dictionary that refuses to grow always holds.
 
 #### `_tile_frames`
 
-Yield one frame's tile grid at a time from chunks of RGB frames.
+Yield one frame at a time from chunks of RGB frames, as the film's own
+colours and as a grid of tiles. The grid decides what moved and what a tile
+is interned as; the colours decide how a tile is drawn and scored.
 
 #### `_Totals`
 
@@ -840,7 +881,8 @@ The frame size after black bars are removed.
 
 #### `plan_geometry`
 
-Work out the crop and scale that fill the raster with a source.
+Work out the crop and scale that fill the raster with a source. The
+source's pixel shape is part of it, so an anamorphic film is not squashed.
 
 The picture always fills the screen and a wide film loses its sides.
 There is no letterbox mode: bars cost tiles like any other picture.
@@ -851,9 +893,14 @@ aimed at the raster's own ratio arrives on screen squashed by that
 much. Aspect decisions are therefore made in display space and only
 converted to pixels at the end.
 
-#### `build_filter`
+#### `build_stages`
 
-Build the ffmpeg filter chain for a planned geometry.
+Build the ffmpeg filter chain for a planned geometry, from the core's stages:
+deinterlace, crop, scale, colour matrix, then the frame rate. The colour
+matrix is the one the film declares, or the one its size implies, because
+ffmpeg's own default is BT.601 whatever the film says. `fmvcore.traits` reads
+the film once per bake and every decode takes the result, so the palette
+sample, the denoise search and the bake see the same colours.
 
 Scaling runs before the frame-rate resample so upsampling to the
 vblank rate duplicates already-scaled frames instead of scaling the
@@ -971,13 +1018,10 @@ shortlist's occasional wrong pick is not worth its speed.
 
 Measure every setting in the grid against one source.
 
-#### `_paired_tolerances`
+#### `_tolerances`
 
-Loosen the redraw threshold in step with the colour weight.
-
-The two levers move together: a picture already charged less for colour
-error has nothing to gain from being redrawn on a colour change too
-small to see.
+The redraw thresholds a sweep walks, spaced geometrically between the finest
+and the coarsest the ladder uses.
 
 
 ### [`neogeomedia/mamecart.py`](neogeomedia/mamecart.py)
@@ -1134,40 +1178,10 @@ spends a slot on a color the content does not contain.
 Distance is squared Oklab throughout, matching `oklab_distance_sq` in
 the DoomNG `palette.py`.
 
-Optional ordered dithering trades a little spatial noise for smoother
-gradients. Error diffusion is unavailable here for a structural reason:
-it makes a tile's output depend on its neighbours, so two identical
-source tiles stop quantising alike and stop interning as one, which
-spends the C-ROM this design is short of. A Bayer threshold has neither
-problem. It depends only on where a pixel sits inside its own tile, and
-because the matrix is 8x8 and a tile is 16x16 it also runs continuously
-across tile boundaries, so identical tiles still collapse to one entry.
-
-The threshold field and the pattern dither live in the core,
-`fmvcore.dither`. `bayer_thresholds(TILE_PX)` tiles the 8x8 matrix over a
-16x16 tile, so every tile sees the same field and identical tiles still
-quantise identically. `pattern_candidates` takes sixteen picks for a colour,
-each the nearest entry to the colour plus the error the earlier picks
-left, darkest first, and `pattern_pick` lets the threshold choose one by
-rank. The picks depend only on the colour and the bank, so
-`PaletteAssigner` builds them once per bank for all 32,768 colours, and a
-tile still quantises the same wherever it sits.
-
-Sixteen picks can mix three or more entries of a bank, where the
-two-entry mix the Master System keeps can mix only a pair. On the six
-regression films at `q17` the two-entry mix tied with no dither, -1.9% to
-+0.5%. Four picks beat no dither on all six, 0.2% to 6.0% lower blurred
-error, for about 1.2% more C-ROM tiles, and sixteen beat four on all six,
-1.6% to 3.8% lower, 2.1% to 9.1% below no dither for 1.4% to 7.8% more
-tiles. One rung finer, `q16`, costs 4.2% more tiles for 5.0% lower error;
-per tile spent, going from four picks to sixteen beat that rung on four
-films and sat near it on the other two. The sheets agree: no dither shows
-blocks on signs and gradients, and sixteen picks sit a little closer to
-the source than four. Adding the error up in linear light measured 0.2%
-worse. A bake at sixteen picks takes six to nine times as long as one
-without dither. The dither is on at full strength by default, because
-every default in the family is the best picture whatever the bake time;
-`--dither 0` is the fast bake.
+This module picks the plain tile only. Dots are placed afterwards, in
+`drawing.py`. Error diffusion across tiles stays out for a structural reason:
+it makes a tile's output depend on its neighbours, so two identical source
+tiles stop interning as one, which spends the C-ROM this design is short of.
 
 #### `oklab_grid`
 
@@ -1184,11 +1198,13 @@ is a palette index and not a Y/Cb/Cr triple. The equivalent lever is
 the distance metric every stage already shares: scaling the `a` and
 `b` axes by the square root of the weight makes a squared distance
 charge chroma error at `chroma_weight` times the rate of luma error.
-Palette fitting, palette assignment, redraw decisions, and motion
-masking all measure distance through this table, so weighting it
-here moves the whole encoder onto a luma-first metric at once.
+Palette fitting, palette assignment and motion masking measure distance
+through this table.
 
-A weight of one reproduces unweighted Oklab.
+A weight of one reproduces unweighted Oklab, and it is the default on every
+rung. Lower weights used to pay for the cheaper rungs. Once tiles are drawn
+by look, full weight won: 5.1% less blurred error for 0.6% fewer tiles at
+`q17`, and 6.7% less for 1.0% fewer at `q30`.
 
 #### `bank_of`
 
@@ -1239,12 +1255,7 @@ Choose a palette per tile and quantize its pixels.
 
 #### `_quantise`
 
-Pixel indices for a chunk of tiles, dithered when asked for.
-
-The dither is a strength from 0 to 1, as on the Master System player.
-It scales how much of the earlier picks' error each pattern pick carries,
-so 1 is the full pattern and 0 is the nearest entry everywhere. The
-default is 1, the measured best picture.
+Nearest-entry pixel indices for a chunk of tiles.
 
 
 ### [`neogeomedia/plan.py`](neogeomedia/plan.py)
@@ -1374,47 +1385,41 @@ stream and keeps around half its space spare throughout. The ADPCM-B
 voice ROM holds the soundtrack and only constrains anything past about
 ten minutes, where the sample rate has to come down to fit.
 
-The relative costs below were measured on dense animation. They set the
-shape of the ladder, never its absolute position, which calibration
-supplies per source.
+The relative costs set the shape of the ladder, never its absolute position,
+which calibration supplies per source. They are the geometric mean of the
+six regression films over two-second windows: 1.696 at `q01`, 1.452 at `q06`,
+1.231 at `q11`, 1 at `q17`, 0.428 at `q30` and 0.317 at `q35`, interpolated
+on a log scale between measured thresholds.
 
-The rungs follow the measured Pareto frontier, which turned out to hold
-a surprise: frame rate is a far worse thing to spend than colour. At a
-fixed cost, keeping every frame and thinning the palette beat dropping
-to a third of the frame rate by nearly half the error, and did it for
-fewer tiles. Every rung down to 0.645 therefore keeps all 59.2 frames a
-second, and holding frames only begins once colour has been spent all
-the way down. An earlier ladder started dropping frames at 0.686, above
-the point where the data says not to, which is why its middle rungs felt
-like a cliff rather than a step.
-
-Steps are around 9%. Finer would be false precision: the costs come from
-one clip, so a 5% difference between neighbours sits inside the noise of
-the measurement that produced them.
+The redraw threshold pays for every rung down to `q30`, and holding frames
+pays below it. Keeping every frame and redrawing less often costs less
+picture than dropping frames, and it leaves the first rung that drops one as
+far down as possible. The coarse end reaches 0.012 because at 0.006 the
+cheapest rungs spent 10% to 35% more tiles than the ladder before them on
+five of the six films, which shortened the longest film that fits.
 
 There is no lossless rung and there cannot be one. A tile draws from a
 single bank of 15 colours, and 83% of tiles in real footage hold more
 distinct colours than that once the picture is reduced to the hardware's
 15-bit palette, so the quantisation step always discards something. The
 top rung instead guarantees that nothing the encoder controls is given
-up: every frame is shown, no drift is tolerated, colour is charged at
-the same rate as luminance, nothing is denoised, and every palette is
-searched rather than a shortlist.
+up: every frame is shown, the redraw threshold is the finest on the ladder,
+nothing is denoised, and every palette is searched rather than a shortlist.
 
 Where the source's own cost curve is measured.
 
 One anchor is not enough. Measured across four sources, the cost of a
 setting relative to the reference agreed by construction at the reference
-and diverged by up to 2x at the extremes: at colour 8% the cheapest source
-came in at 0.378 and the dearest at 0.756. A ladder averaged over sources
+and diverged by up to 2x at the extremes: at the cheapest rung then in use
+one source came in at 0.378 and another at 0.756. A ladder averaged over sources
 therefore mispredicts any single one, and it does so worst exactly where
-the rungs are cheapest. Three anchors pin both ends and the middle.
+the rungs are cheapest. Anchors pin both ends and the middle.
 
 The fourth sits on a frame-hold rung. Measured across the whole ladder on
-one source, the three chroma anchors left the hold rungs to extrapolation
+one source, the first three anchors left the hold rungs to extrapolation
 and the error ran the unsafe way: q32 through q35 cost 9%, 13%, 22% and
 26% more than predicted, so the planner promised runtime the cartridge
-could not hold. Every chroma rung was conservative by 2% to 9% over the
+could not hold. Every rung above them was conservative by 2% to 9% over the
 same measurement. Anchoring inside the hold range replaces that
 extrapolation with a reading.
 
@@ -1687,7 +1692,15 @@ What the LSPC is currently showing, tracked slot by slot.
 
 #### `drift`
 
-Mean squared Oklab distance between the source and the picture on screen.
+How far each slot looks from the film, `drawing.look_apart` averaged over
+the tile, or a quarter of its worst 4 by 4 patch when that is larger.
+
+It measures the drawn tile, the one on screen. Measured on the plain tile
+instead, a dark fade stayed on stale tiles and Sintel's blurred error rose
+22%. The patch rule adds 1.7% less blurred error and about halves the pixels
+that are badly wrong, for 2.3% more tiles: without it a small figure moving
+over a still background left specks behind. A share of 0.12 changed nothing,
+and 0.5 spent 14% more tiles with no gain at equal tiles.
 
 #### `retarget`
 
@@ -2098,7 +2111,8 @@ Rendered frames from a preview, one at a time.
 A feature-length preview decodes to several gigabytes of raw RGB, so
 holding all of it to search for one matching frame exhausts memory
 and the process is killed. Reading the pipe a frame at a time keeps
-the cost at one frame regardless of how long the movie runs.
+the cost at one frame regardless of how long the movie runs. A film longer
+than the limit is refused, never cut short in silence.
 
 #### `decode_capture`
 

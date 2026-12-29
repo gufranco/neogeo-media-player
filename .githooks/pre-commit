@@ -8,11 +8,12 @@ sys.path.insert(0, str(ROOT / "fmv-core-python"))
 from fmvcore.hook import Check, Gates, run  # noqa: E402
 
 UV = ("uv", "--project", "tools", "run")
+STRICT = ("--config-file", "tools/pyproject.toml")
 GATES = Gates(
     always=(
         Check("format", (*UV, "ruff", "format", "--check", "tools/")),
         Check("lint", (*UV, "ruff", "check", "tools/")),
-        Check("types", (*UV, "mypy", "tools/neogeomedia", "tools/scripts")),
+        Check("types", (*UV, "mypy", *STRICT, "tools/neogeomedia", "tools/scripts")),
         Check(
             "tests",
             (

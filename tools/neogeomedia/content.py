@@ -25,13 +25,17 @@ class ContentProfile:
     cuts_per_minute: float
 
 
-def _metadata_values(path: Path, filter_spec: str, key: str, *, duration: float) -> list[float]:
+def _metadata_values(
+    path: Path, filter_spec: str, key: str, *, start: float, duration: float
+) -> list[float]:
     result = subprocess.run(
         [
             ffmpeg.require_tool("ffmpeg"),
             "-hide_banner",
             "-v",
             "error",
+            "-ss",
+            f"{start:.6f}",
             "-i",
             str(path),
             "-t",
@@ -54,12 +58,12 @@ def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
 
-def measure(path: Path, *, duration: float = 8.0) -> ContentProfile:
+def measure(path: Path, *, start: float = 0.0, duration: float = 8.0) -> ContentProfile:
     path = Path(path)
 
-    saturation = _metadata_values(path, "signalstats", "SATAVG", duration=duration)
+    saturation = _metadata_values(path, "signalstats", "SATAVG", start=start, duration=duration)
     scores = _metadata_values(
-        path, f"scdet=threshold={CUT_SCORE_THRESHOLD}", "score", duration=duration
+        path, f"scdet=threshold={CUT_SCORE_THRESHOLD}", "score", start=start, duration=duration
     )
 
     cuts = sum(1 for score in scores if score > CUT_SCORE_THRESHOLD)
@@ -86,8 +90,14 @@ MOVEMENT_SAMPLE_SECONDS: Final = 1.2
 MIN_FRAMES_FOR_MOVEMENT: Final = 2
 
 
-def movement_floor(path: Path, *, duration: float = MOVEMENT_SAMPLE_SECONDS) -> float:
-    clip = np.concatenate(list(frames.stream(Path(path), start=0.0, duration=duration)))
+def movement_floor(
+    path: Path, *, start: float = 0.0, duration: float = MOVEMENT_SAMPLE_SECONDS
+) -> float:
+    chunks = list(frames.stream(Path(path), start=start, duration=duration))
+    if not chunks:
+        msg = f"{Path(path).name} has no frames from {start:g} seconds on"
+        raise ValueError(msg)
+    clip = np.concatenate(chunks)
     if clip.shape[0] < MIN_FRAMES_FOR_MOVEMENT:
         return MOVEMENT_FLOOR_MINIMUM
     grid = palettes.oklab_grid(1.0)

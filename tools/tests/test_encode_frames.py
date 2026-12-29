@@ -17,6 +17,7 @@ from tests.encodehelp import (
 )
 
 STILL = options(keyframe_interval=100)
+DRIFT_TOLERANCE = 0.0005
 
 
 def two_random_frames() -> tuple[np.ndarray, np.ndarray]:
@@ -43,7 +44,10 @@ def gentle_drift(count: int) -> np.ndarray:
 
 @pytest.fixture(scope="module")
 def drift_without_a_floor() -> encode.EncodeResult:
-    return encode.encode(gentle_drift(6), options(keyframe_interval=100, scene_cut_floor=0.0))
+    return encode.encode(
+        gentle_drift(6),
+        options(keyframe_interval=100, scene_cut_floor=0.0, tolerance=DRIFT_TOLERANCE),
+    )
 
 
 @pytest.fixture(scope="module")
@@ -233,7 +237,9 @@ class TestSceneCutFloor:
         clip = gentle_drift(6)
 
         # Act
-        result = encode.encode(clip, options(keyframe_interval=100, scene_cut_floor=0.0))
+        result = encode.encode(
+            clip, options(keyframe_interval=100, scene_cut_floor=0.0, tolerance=DRIFT_TOLERANCE)
+        )
 
         # Assert
         assert len(result.stream.keyframes()) > 1
@@ -253,7 +259,9 @@ class TestSceneCutFloor:
         clip = gentle_drift(6)
 
         # Act
-        result = encode.encode(clip, options(keyframe_interval=100, scene_cut_floor=0.01))
+        result = encode.encode(
+            clip, options(keyframe_interval=100, scene_cut_floor=0.01, tolerance=DRIFT_TOLERANCE)
+        )
 
         # Assert
         assert len(result.dictionary) < len(drift_without_a_floor.dictionary)

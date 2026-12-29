@@ -366,6 +366,17 @@ class TestReconstruction:
 
 
 class TestStreamingIsBounded:
+    def test_a_film_longer_than_the_limit_is_refused(self, tmp_path):
+        # Arrange
+        preview = write_lossless(tmp_path / "long.mkv", noise_frames(4, stream=6))
+
+        # Act
+        with pytest.raises(ValueError, match="runs past") as raised:
+            list(verify_capture.stream_preview(preview, limit=2))
+
+        # Assert
+        assert str(raised.value) == "long.mkv runs past 2 frames"
+
     def test_it_yields_frames_one_at_a_time(self, tmp_path):
         # Arrange
         preview = write_lossless(tmp_path / "ref.mkv", noise_frames(4, stream=6))

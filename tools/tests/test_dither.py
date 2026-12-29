@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from neogeomedia import neocolor, palettes
+from neogeomedia import drawing, encode, neocolor, palettes
 
 
 def greys(*levels: int) -> np.ndarray:
@@ -29,59 +29,72 @@ def a_palette_set(colors: list[int]) -> palettes.PaletteSet:
     return palettes.PaletteSet(colors=entries, base_bank=16)
 
 
-def dithering() -> palettes.PaletteAssigner:
-    return palettes.PaletteAssigner(a_palette_set(THREE_ENTRIES), dither=True)
+def drawn(
+    tiles: np.ndarray, colors: list[int], strength: float = palettes.MAX_DITHER
+) -> np.ndarray:
+    palette_set = a_palette_set(colors)
+    picture = np.full((encode.GRID_ROWS, encode.GRID_COLS, 16, 16), BLACK, dtype=np.uint16)
+    rows = np.full(len(tiles), 5)
+    columns = 2 + 3 * np.arange(len(tiles))
+    for row in (4, 5, 6):
+        for step in (-1, 0, 1):
+            picture[row, columns + step] = tiles
+    film = neocolor.color_index_to_rgb(picture.transpose(0, 2, 1, 3).reshape(224, 320))
+    plain = palettes.PaletteAssigner(palette_set).assign(tiles)
+    return drawing.Drawer(palette_set, strength=strength).draw(film, rows, columns, plain)
+
+
+def assigned(tiles: np.ndarray, colors: list[int]) -> np.ndarray:
+    return palettes.PaletteAssigner(a_palette_set(colors)).assign(tiles).nibbles
 
 
 class TestItKeepsTilesInternable:
     def test_two_identical_tiles_still_quantise_identically(self):
         # Arrange
         tiles = np.stack([a_ramp_tile(0, 255)] * 2)
-        assigner = dithering()
 
         # Act
-        out = assigner.assign(tiles)
+        out = drawn(tiles, THREE_ENTRIES)
 
         # Assert
-        assert np.array_equal(out.nibbles[0], out.nibbles[1])
+        assert np.array_equal(out[0], out[1])
 
     def test_a_tile_quantises_the_same_wherever_it_sits_in_the_frame(self):
         # Arrange
         one = a_ramp_tile(0, 255)
         other = a_ramp_tile(64, 160)
-        assigner = dithering()
-        elsewhere = assigner.assign(np.stack([other, one]))
+        elsewhere = drawn(np.stack([other, one]), THREE_ENTRIES)
 
         # Act
-        first = assigner.assign(np.stack([one, other, one]))
+        first = drawn(np.stack([one, other, one]), THREE_ENTRIES)
 
         # Assert
-        assert np.array_equal(first.nibbles[0], first.nibbles[2])
-        assert np.array_equal(first.nibbles[0], elsewhere.nibbles[1])
+        assert np.array_equal(first[0], first[2])
+        assert np.array_equal(first[0], elsewhere[1])
 
 
 class TestItActuallyDithers:
     def test_a_gradient_gains_intermediate_levels(self):
         # Arrange
         tiles = a_ramp_tile(0, 255)[None, :, :]
-        plain = palettes.PaletteAssigner(a_palette_set(THREE_ENTRIES)).assign(tiles)
+        plain = assigned(tiles, THREE_ENTRIES)
 
         # Act
-        mixed = dithering().assign(tiles)
+        mixed = drawn(tiles, THREE_ENTRIES)
 
         # Assert
-        assert len(np.unique(mixed.nibbles)) >= len(np.unique(plain.nibbles))
+        assert len(np.unique(mixed)) >= len(np.unique(plain))
+        assert np.count_nonzero(mixed != plain) > 0
 
     def test_a_colour_sitting_on_a_palette_entry_is_never_swapped(self):
         # Arrange
         flat = np.full((1, palettes.TILE_PX, palettes.TILE_PX), MID_GREY, dtype=np.uint16)
-        assigner = dithering()
 
         # Act
-        out = assigner.assign(flat)
+        out = drawn(flat, THREE_ENTRIES)
 
         # Assert
-        assert len(np.unique(out.nibbles)) == 1
+        assert len(np.unique(out)) == 1
 
     def test_a_colour_no_pair_of_entries_brackets_is_drawn_from_three(self):
         # Arrange
@@ -89,36 +102,33 @@ class TestItActuallyDithers:
         flat = np.full((1, palettes.TILE_PX, palettes.TILE_PX), DIM_GREY, dtype=np.uint16)
 
         # Act
-        out = palettes.PaletteAssigner(a_palette_set(primaries), dither=True).assign(flat)
+        out = drawn(flat, primaries)
 
         # Assert
-        assert np.unique(out.nibbles).tolist() == [1, 2, 3]
+        assert np.unique(out).tolist() == [1, 2, 3]
 
     def test_leaving_it_off_changes_nothing(self):
         # Arrange
         tiles = a_ramp_tile(0, 255)[None, :, :]
-        palette = a_palette_set(THREE_ENTRIES)
-        before = palettes.PaletteAssigner(palette).assign(tiles)
+        before = assigned(tiles, THREE_ENTRIES)
 
         # Act
-        after = palettes.PaletteAssigner(palette, dither=False).assign(tiles)
+        after = drawn(tiles, THREE_ENTRIES, palettes.NO_DITHER)
 
         # Assert
-        assert np.array_equal(before.nibbles, after.nibbles)
+        assert np.array_equal(before, after)
 
 
 def swapped_pixels(strength: float) -> int:
     tiles = a_ramp_tile(0, 255)[None, :, :]
-    palette = a_palette_set(THREE_ENTRIES)
-    plain = palettes.PaletteAssigner(palette).assign(tiles)
-    mixed = palettes.PaletteAssigner(palette, dither=strength).assign(tiles)
-    return int(np.count_nonzero(plain.nibbles != mixed.nibbles))
+    plain = assigned(tiles, THREE_ENTRIES)
+    return int(np.count_nonzero(plain != drawn(tiles, THREE_ENTRIES, strength)))
 
 
 class TestStrength:
     def test_a_weaker_dither_swaps_fewer_pixels_than_a_full_one(self):
         # Arrange
-        half, full = 0.5, palettes.MAX_DITHER
+        half, full = 0.1, palettes.MAX_DITHER
 
         # Act
         swapped = (swapped_pixels(half), swapped_pixels(full))
@@ -143,7 +153,7 @@ class TestStrength:
 
         # Act
         with pytest.raises(ValueError, match="dither strength") as raised:
-            palettes.PaletteAssigner(palette, dither=strength)
+            drawing.Drawer(palette, strength=strength)
 
         # Assert
         assert f"{strength:g}" in str(raised.value)

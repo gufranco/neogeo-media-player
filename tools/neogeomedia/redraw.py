@@ -57,6 +57,7 @@ def select_targets(
     pending: npt.NDArray[np.bool_],
     *,
     screen: Screen,
+    film: npt.NDArray[np.uint8],
     keyframe: bool,
     options: EncodeOptions,
     tolerance: float,
@@ -71,5 +72,5 @@ def select_targets(
         return targets, np.zeros_like(targets)
     threshold = masked_threshold(current, previous, targets, options, tolerance)
     keep = np.zeros_like(targets)
-    keep[targets] = screen.drift(current, targets) > threshold
+    keep[targets] = screen.drift(film, targets) > threshold
     return keep, targets & ~keep

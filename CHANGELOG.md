@@ -8,6 +8,7 @@ was paid for once and does not need paying for again.
 
 ## Contents
 
+- [Tiles are drawn by how they look](#tiles-are-drawn-by-how-they-look)
 - [The blurred error averages light](#the-blurred-error-averages-light)
 - [Denoise and dither, measured on six films](#denoise-and-dither-measured-on-six-films)
 - [Six films on every test run](#six-films-on-every-test-run)
@@ -25,6 +26,56 @@ was paid for once and does not need paying for again.
 - [It plays on a board](#it-plays-on-a-board)
 - [What is left](#what-is-left)
 - [Standing rules for this project](#standing-rules-for-this-project)
+
+## Tiles are drawn by how they look
+
+Three things about the picture changed together, measured on the six
+regression films at `q17` over two-second windows.
+
+**The film's colours are read right.** ffmpeg assumes the BT.601 matrix when
+nobody names one, so every HD film arrived with its greens and reds shifted.
+The baker now names the film's own matrix, and it reads the film's bars,
+interlacing and pixel shape once, for every decode of the bake.
+
+**Dots are placed by a search.** The pattern dither spent sixteen picks a
+colour from a fixed 8 by 8 threshold, blind to the pixels next door. The
+core's dot search starts from the nearest colours and moves pixels until the
+tile, blurred in linear light, sits closest to the film.
+
+**A slot is redrawn when it looks wrong.** The redraw threshold compared the
+film with the tile before its dots. It now compares what the console shows,
+by the same blurred look plus a tenth of the per-pixel distance, and a
+quarter of the worst 4 by 4 patch counts too.
+
+Against the old encoder over the same decoded frames:
+
+| Film | Blurred error | Per-pixel error | Tiles |
+|---|---:|---:|---:|
+| Synthetic | -37.3% | -29.0% | +13.6% |
+| Sintel trailer | -34.8% | -16.8% | +0.5% |
+| Popeye | -12.6% | -7.7% | +8.1% |
+| Bhagoria dance | -24.8% | -11.5% | -6.8% |
+| Hong Kong | -31.1% | -17.7% | +9.8% |
+| Bird | -16.6% | -9.0% | +1.2% |
+| Mean | -26.2% | -15.3% | +4.4% |
+
+A two-second window baked in 119 to 127 seconds and now takes 33 to 61.
+
+Three settings were measured and left out:
+
+- A lighter per-pixel share in the dot search, 0.03: another 2.3% less
+  blurred error for 8.3% more per-pixel error.
+- Judging the redraw on the tile before its dots: a dark fade stayed on
+  stale tiles, and Sintel's blurred error rose 22%.
+- Charging colour error less on the cheaper rungs, which is how the ladder
+  used to save tiles. Full colour weight looked closer for slightly fewer
+  tiles at both `q17` and `q30`.
+
+So the ladder has one lever down to `q30`, the redraw threshold, from 0.00025
+to 0.012, and holds frames below that. Its costs were measured again and the
+tier file moved to version 5, so a film settled before this is measured
+again. The picture has been checked in the encoder's own model; nothing in
+the player changed.
 
 ## The blurred error averages light
 

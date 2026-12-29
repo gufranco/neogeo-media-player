@@ -95,7 +95,6 @@ class TestMeasure:
         plain = encode.EncodeOptions(
             tolerance=tier.tolerance,
             candidates=tier.candidates,
-            chroma_weight=tier.chroma_weight,
             frame_hold=tier.frame_hold,
             dither=0.0,
         )

@@ -3,13 +3,17 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from neogeomedia import encode, neocolor, palettes, redraw, screen
+from neogeomedia import drawing, encode, neocolor, palettes, redraw, screen
 
 SHAPE = (screen.GRID_ROWS, screen.GRID_COLS)
 BLACK, WHITE = (
     int(index)
     for index in neocolor.rgb_to_color_index(np.array([[0, 0, 0], [255, 255, 255]], np.uint8))
 )
+
+
+def film(level: int) -> np.ndarray:
+    return np.full((224, 320, 3), level, dtype=np.uint8)
 
 
 def frame(colour: int) -> np.ndarray:
@@ -66,6 +70,7 @@ class TestTargets:
             np.zeros(SHAPE, dtype=bool),
             pending,
             screen=blank_screen,
+            film=film(0),
             keyframe=True,
             options=encode.EncodeOptions(),
             tolerance=0.5,
@@ -89,6 +94,7 @@ class TestTargets:
             changed,
             pending,
             screen=blank_screen,
+            film=film(255),
             keyframe=False,
             options=encode.EncodeOptions(),
             tolerance=0.0,
@@ -105,11 +111,12 @@ class TestTargets:
 
         # Act
         targets, owed = redraw.select_targets(
-            blank_screen.render.copy(),
+            frame(BLACK),
             frame(WHITE),
             changed,
             np.zeros(SHAPE, dtype=bool),
             screen=blank_screen,
+            film=film(0),
             keyframe=False,
             options=encode.EncodeOptions(),
             tolerance=0.5,
@@ -118,6 +125,32 @@ class TestTargets:
         # Assert
         assert not bool(targets.any())
         assert np.array_equal(owed, changed)
+
+    def test_a_small_speck_left_behind_is_redrawn_though_the_tile_hardly_drifts(self, blank_screen):
+        # Arrange
+        changed = np.zeros(SHAPE, dtype=bool)
+        changed[0, 0] = True
+        speck = film(0)
+        speck[4:8, 4:8] = 90
+        drift = float(blank_screen.drift(speck, changed)[0])
+        spread = drawing.look_apart(film(0), speck)[:16, :16].mean()
+
+        # Act
+        targets, _ = redraw.select_targets(
+            frame(BLACK),
+            frame(WHITE),
+            changed,
+            np.zeros(SHAPE, dtype=bool),
+            screen=blank_screen,
+            film=speck,
+            keyframe=False,
+            options=encode.EncodeOptions(),
+            tolerance=(drift + spread) / 2,
+        )
+
+        # Assert
+        assert spread < drift
+        assert np.array_equal(targets, changed)
 
 
 class TestMasking:

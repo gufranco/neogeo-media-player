@@ -19,7 +19,8 @@ _SMOOTHING_DIVISOR: Final = 4.2
 
 def _raw_c5_to_srgb8(c5: npt.NDArray[np.integer]) -> npt.NDArray[np.uint8]:
     level6 = (c5.astype(np.int32) << 1) | 1
-    return ((level6 * 259 + 33) >> 6).astype(np.uint8)
+    levels: npt.NDArray[np.uint8] = ((level6 * 259 + 33) >> 6).astype(np.uint8)
+    return levels
 
 
 def _resistor_ladder_voltages() -> npt.NDArray[np.float64]:

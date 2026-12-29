@@ -11,17 +11,11 @@ from tests.bakehelp import SYNTHETIC_FILM
 
 FLAT_FRAMES = 4
 FLAT_COST_PER_MINUTE = 887.784090909
-SWEEP_CHROMA = [
-    1.0, 0.94, 0.89, 0.84, 0.79, 0.74, 0.70, 0.66, 0.62, 0.58,
-    0.54, 0.51, 0.48, 0.45, 0.42, 0.39, 0.37, 0.34, 0.31, 0.28,
-    0.26, 0.24, 0.22, 0.20, 0.18, 0.16, 0.14, 0.12, 0.10, 0.08,
-]  # fmt: skip
 
 
-def point(cost: float, error: float, chroma: float = 1.0, hold: int = 1) -> ladder.Point:
+def point(cost: float, error: float, hold: int = 1, tolerance: float | None = None) -> ladder.Point:
     return ladder.Point(
-        chroma_weight=chroma,
-        tolerance=seeded().pyfloat(min_value=0.0005, max_value=0.012),
+        tolerance=tolerance or seeded().pyfloat(min_value=0.00025, max_value=0.006),
         frame_hold=hold,
         cost=cost,
         error=error,
@@ -187,23 +181,23 @@ class TestRenderingTheLadder:
 
     def test_a_held_rung_says_so_in_its_summary(self):
         # Arrange
-        chosen = [point(0.5, 0.4, chroma=0.12, hold=3)]
+        chosen = [point(0.5, 0.4, hold=3, tolerance=0.006)]
 
         # Act
         rungs = ladder.to_tiers(chosen, reference_cost=1.0)
 
         # Assert
-        assert rungs[0].summary == "20 fps, colour at 12%"
+        assert rungs[0].summary == "20 fps, redrawn past 0.00600"
 
-    def test_a_full_rate_rung_names_its_colour(self):
+    def test_a_full_rate_rung_names_its_redraw_threshold(self):
         # Arrange
-        chosen = [point(1.0, 0.1, chroma=0.37, hold=1)]
+        chosen = [point(1.0, 0.1, hold=1, tolerance=0.00144)]
 
         # Act
         rungs = ladder.to_tiers(chosen, reference_cost=1.0)
 
         # Assert
-        assert rungs[0].summary == "every frame, colour at 37%"
+        assert rungs[0].summary == "every frame, redrawn past 0.00144"
 
 
 class TestMeasuringOnePoint:
@@ -212,34 +206,27 @@ class TestMeasuringOnePoint:
         clip = flat_clip()
 
         # Act
-        measured = ladder.measure_point(
-            clip, chroma_weight=0.37, tolerance=0.0018, frame_hold=2, seed=0, dither=0.0
-        )
+        measured = ladder.measure_point(clip, tolerance=0.0018, frame_hold=2, seed=0, dither=0.0)
 
         # Assert
         assert measured.cost == pytest.approx(FLAT_COST_PER_MINUTE)
         assert measured.error == 0.0
-        assert (measured.chroma_weight, measured.tolerance, measured.frame_hold) == (
-            0.37,
-            0.0018,
-            2,
-        )
+        assert (measured.tolerance, measured.frame_hold) == (0.0018, 2)
 
 
 class TestSweepingAFilm:
     @pytest.mark.ffmpeg
-    def test_it_walks_every_colour_step_then_every_hold(self):
+    def test_it_walks_every_threshold_then_every_hold(self):
         # Arrange
         source = SYNTHETIC_FILM
 
         # Act
-        points = ladder.sweep(source, count=1, seconds=0.05, dither=0.0)
+        points = ladder.sweep(source, count=1, seconds=0.2, dither=0.0)
 
         # Assert
-        assert [entry.chroma_weight for entry in points] == [*SWEEP_CHROMA, *[0.08] * 5]
         assert [entry.frame_hold for entry in points] == [*[1] * 30, 2, 3, 4, 5, 6]
-        assert points[0].tolerance == pytest.approx(0.0005)
-        assert points[16].tolerance == pytest.approx(0.002887, rel=1e-3)
+        assert points[0].tolerance == pytest.approx(0.00025)
+        assert points[16].tolerance == pytest.approx(0.002116, rel=1e-3)
         assert [entry.tolerance for entry in points[29:]] == pytest.approx([0.012] * 6)
         assert points[0].error < points[29].error
         assert min(entry.error for entry in points) > 0.0

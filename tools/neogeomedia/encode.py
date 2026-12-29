@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 import numpy as np
 import numpy.typing as npt
 from fmvcore import colour
 
-from neogeomedia import crom, neocolor, palettes, redraw, stream
+from neogeomedia import crom, drawing, neocolor, palettes, redraw, stream
 from neogeomedia.dictionary import TileDictionary
 from neogeomedia.encodeoptions import EncodeOptions
 from neogeomedia.ratecontrol import RateController
@@ -59,15 +59,17 @@ class EncodeResult:
     stats: EncodeStats
 
 
+@dataclass(frozen=True, slots=True)
+class Incoming:
+    rgb: npt.NDArray[np.uint8]
+    tiles: npt.NDArray[np.uint16]
+
+
 def to_tiles(frame_colors: npt.NDArray[np.uint16]) -> npt.NDArray[np.uint16]:
     count = frame_colors.shape[0]
     return frame_colors.reshape(count, GRID_ROWS, TILE_PX, GRID_COLS, TILE_PX).transpose(
         0, 1, 3, 2, 4
     )
-
-
-def from_tiles(tiles: npt.NDArray[np.uint16]) -> npt.NDArray[np.uint16]:
-    return tiles.transpose(0, 2, 1, 3).reshape(FRAME_HEIGHT, FRAME_WIDTH)
 
 
 def _new_dictionary(options: EncodeOptions) -> TileDictionary:
@@ -79,11 +81,11 @@ def _new_dictionary(options: EncodeOptions) -> TileDictionary:
 
 def _tile_frames(
     chunks: Iterable[npt.NDArray[np.uint8]],
-) -> Iterator[npt.NDArray[np.uint16]]:
+) -> Iterator[Incoming]:
     for chunk in chunks:
         grids = to_tiles(neocolor.rgb_to_color_index(chunk))
         for index in range(grids.shape[0]):
-            yield grids[index]
+            yield Incoming(rgb=chunk[index], tiles=grids[index])
 
 
 def _validate(clip: npt.NDArray[np.uint8]) -> None:
@@ -166,9 +168,7 @@ def _enter_epoch(
 ) -> palettes.PaletteAssigner:
     screen.retarget(palette_set)
     dictionary.reseed(epoch)
-    return palettes.PaletteAssigner(
-        palette_set, candidates=options.candidates, dither=options.dither
-    )
+    return palettes.PaletteAssigner(palette_set, candidates=options.candidates)
 
 
 def _advance_epoch(
@@ -205,7 +205,7 @@ def _out_of_room(dictionary: TileDictionary, options: EncodeOptions) -> bool:
 
 def _record_frame(
     screen: Screen,
-    incoming: npt.NDArray[np.uint16],
+    incoming: Incoming,
     index: int,
     rendered: npt.NDArray[np.uint16],
     *,
@@ -213,21 +213,20 @@ def _record_frame(
     options: EncodeOptions,
     on_render: Callable[[npt.NDArray[np.uint16]], None] | None,
 ) -> None:
-    totals.displayed_error_total += screen.fidelity(incoming)
+    totals.displayed_error_total += screen.fidelity(incoming.tiles)
     totals.displayed_frames += 1
     if index % BLURRED_EVERY == 0:
-        totals.blurred_error_total += _blurred(screen.render, incoming)
+        totals.blurred_error_total += _blurred(screen.colors(), incoming.rgb)
         totals.blurred_frames += 1
     if options.collect_rendered:
-        rendered[index] = from_tiles(screen.render)
+        rendered[index] = screen.colors()
     if on_render is not None:
-        on_render(from_tiles(screen.render))
+        on_render(screen.colors())
 
 
-def _blurred(shown: npt.NDArray[np.uint16], wanted: npt.NDArray[np.uint16]) -> float:
-    shown_rgb = neocolor.color_index_to_rgb(from_tiles(shown))
-    wanted_rgb = neocolor.color_index_to_rgb(from_tiles(wanted))
-    return colour.blurred_error(shown_rgb[None], wanted_rgb[None])
+def _blurred(shown: npt.NDArray[np.uint16], wanted: npt.NDArray[np.uint8]) -> float:
+    shown_rgb = neocolor.color_index_to_rgb(shown)
+    return colour.blurred_error(shown_rgb[None], wanted[None])
 
 
 def _mean(total: float, count: int) -> float:
@@ -253,26 +252,28 @@ class _Encoder:
         self.updates_per_frame = np.zeros(total_frames, dtype=np.int32)
         self.totals, self.controller = _Totals(), RateController(options)
         self.last_keyframe = -options.keyframe_interval
+        self.drawer = drawing.Drawer(self.palette_sets[0], strength=options.dither)
         self.previous: npt.NDArray[np.uint16] | None = None
         self.pending = np.zeros((GRID_ROWS, GRID_COLS), dtype=bool)
         self.hold = max(1, options.frame_hold)
-        self.held: npt.NDArray[np.uint16] | None = None
+        self.held: Incoming | None = None
 
     def _source(
-        self, index: int, incoming: npt.NDArray[np.uint16]
-    ) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.uint16] | None, npt.NDArray[np.bool_]]:
-        if index % self.hold == 0:
+        self, index: int, incoming: Incoming
+    ) -> tuple[Incoming, npt.NDArray[np.uint16] | None, npt.NDArray[np.bool_]]:
+        if index % self.hold == 0 or self.held is None:
             self.held = incoming
-        current = self.held if self.held is not None else incoming
+        source, current = self.held, self.held.tiles
         changed = (
             np.ones((GRID_ROWS, GRID_COLS), dtype=bool)
             if self.previous is None
             else (current != self.previous).any(axis=(2, 3))
         )
         previous_source, self.previous = self.previous, current
-        return current, previous_source, changed
+        return source, previous_source, changed
 
     def _advance(self, index: int) -> None:
+        leaving = self.epoch
         self.epoch, self.assigner = _advance_epoch(
             self.epoch,
             index,
@@ -283,6 +284,10 @@ class _Encoder:
             dictionary=self.dictionary,
             options=self.options,
         )
+        if self.epoch != leaving:
+            self.drawer = drawing.Drawer(
+                self.palette_sets[self.epoch], strength=self.options.dither
+            )
 
     def _is_keyframe(
         self,
@@ -300,16 +305,18 @@ class _Encoder:
         return keyframe
 
     def _updates(
-        self, current: npt.NDArray[np.uint16], targets: npt.NDArray[np.bool_], keyframe: bool
+        self, current: Incoming, targets: npt.NDArray[np.bool_], keyframe: bool
     ) -> list[stream.SlotUpdate]:
         if not targets.any():
             return []
         rows, cols = np.nonzero(targets)
-        assignment = self.assigner.assign(current[rows, cols])
+        assignment = self.assigner.assign(current.tiles[rows, cols])
         self.totals.error_total += float(assignment.error.sum())
         self.totals.error_pixels += assignment.error.size * TILE_PX * TILE_PX
-        refs = self.dictionary.intern_batch(assignment.nibbles)
-        return self.screen.commit(rows, cols, refs, assignment, force=keyframe)
+        drawn = self.drawer.draw(current.rgb, rows, cols, assignment)
+        refs = self.dictionary.intern_batch(drawn)
+        shown = replace(assignment, nibbles=drawn)
+        return self.screen.commit(rows, cols, refs, shown, force=keyframe)
 
     def _append(self, updates: list[stream.SlotUpdate], keyframe: bool) -> None:
         before = self.movie.payload_size()
@@ -320,8 +327,9 @@ class _Encoder:
         else:
             self.totals.delta_bytes += written
 
-    def step(self, index: int, incoming: npt.NDArray[np.uint16]) -> bool:
-        current, previous_source, changed = self._source(index, incoming)
+    def step(self, index: int, incoming: Incoming) -> bool:
+        source, previous_source, changed = self._source(index, incoming)
+        current = source.tiles
         self._advance(index)
         keyframe = self._is_keyframe(index, current, previous_source, changed)
         tolerance = self.totals.track_tolerance(
@@ -333,17 +341,18 @@ class _Encoder:
             changed,
             self.pending,
             screen=self.screen,
+            film=source.rgb,
             keyframe=keyframe,
             options=self.options,
             tolerance=tolerance,
         )
-        updates = self._updates(current, targets, keyframe)
+        updates = self._updates(source, targets, keyframe)
         self._append(updates, keyframe)
         self.updates_per_frame[index] = len(updates)
         self._record(index, incoming)
         return _should_stop(self.dictionary, self.options)
 
-    def _record(self, index: int, incoming: npt.NDArray[np.uint16]) -> None:
+    def _record(self, index: int, incoming: Incoming) -> None:
         _record_frame(
             self.screen,
             incoming,

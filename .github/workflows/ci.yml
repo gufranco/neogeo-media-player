@@ -99,7 +99,7 @@ jobs:
         run: uv --project tools run ruff check tools/
 
       - name: Types
-        run: uv --project tools run mypy tools/neogeomedia tools/scripts
+        run: uv --project tools run mypy --config-file tools/pyproject.toml tools/neogeomedia tools/scripts
 
       - name: Fetch the regression films
         run: uv --project tools run python tools/scripts/fetch_clips.py

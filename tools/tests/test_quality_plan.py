@@ -9,7 +9,7 @@ from neogeomedia import quality
 RATE = 100_000.0
 PLAN_VBLANK = 59.1856
 VBLANK = 59.185
-SHORTFALL = "this source does not fit at any quality tier; trim 9:23:28 and bake again"
+SHORTFALL = "this source does not fit at any quality tier; trim 9:29:35 and bake again"
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ class TestPlanReport:
         text = plan(source_name, minutes)
 
         # Assert
-        assert "\nSelected: q24\n" in text
+        assert "\nSelected: q22\n" in text
 
     def test_it_reports_the_measured_rate(self, source_name):
         # Arrange
@@ -86,7 +86,7 @@ class TestPlanReport:
         text = plan(source_name, minutes)
 
         # Assert
-        assert "  Trim 0:09, bringing the source to 11:52 or shorter." in text
+        assert "  Trim 0:05, bringing the source to 11:55 or shorter." in text
 
     def test_it_says_plainly_when_nothing_fits(self, source_name):
         # Arrange
@@ -117,14 +117,14 @@ class TestPlanReport:
         text = plan(source_name, minutes)
 
         # Assert
-        assert "  C-ROM    114.3 MiB of 128.0 MiB     89%   936,000 tiles" in text
+        assert "  C-ROM    111.2 MiB of 128.0 MiB     87%   910,800 tiles" in text
         assert "at 46.6 kHz, grade 4 of 35" in text
 
 
 class TestPlanAgreesWithTheBake:
     def test_the_printed_choice_is_the_one_the_anchors_imply(self, source_name):
         # Arrange
-        anchors = {1.529: 1.9, 1.0: 1.0, 0.581: 0.5, 0.437: 0.4}
+        anchors = {1.696: 1.9, 1.0: 1.0, 0.428: 0.5, 0.385: 0.4}
 
         # Act
         text = plan(source_name, 20.0, anchors)
@@ -197,7 +197,7 @@ class TestTheCodeNeverTrims:
 
         # Assert
         assert message is not None
-        assert "trim 9:23:28" in message
+        assert "trim 9:29:35" in message
 
     def test_a_long_source_gives_up_sample_rate_and_keeps_its_runtime(self):
         # Arrange
@@ -218,5 +218,5 @@ class TestTheCodeNeverTrims:
         fit = quality.survey(minutes, RATE)[-1]
 
         # Assert
-        assert fit.trim_minutes == pytest.approx(563.466667, abs=1e-6)
+        assert fit.trim_minutes == pytest.approx(569.583333, abs=1e-6)
         assert fit.minutes == 600.0

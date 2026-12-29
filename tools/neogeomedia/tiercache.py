@@ -9,7 +9,7 @@ from pathlib import Path
 from neogeomedia import quality
 
 SAMPLE_BYTES = 1 << 20
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 STORE_NAME = "neogeomedia-tiers.json"
 
 

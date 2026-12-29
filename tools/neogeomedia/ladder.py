@@ -11,27 +11,23 @@ import numpy.typing as npt
 from fmvcore import ffmpeg
 
 from neogeomedia import calibrate, encode, frames, neocolor, palettes, quality
+from neogeomedia.encodeoptions import EncodeOptions
 
 SECONDS_PER_MINUTE: Final = 60.0
 
-CHROMA_SWEEP: Final = (
-    1.0, 0.94, 0.89, 0.84, 0.79, 0.74, 0.70, 0.66, 0.62, 0.58,
-    0.54, 0.51, 0.48, 0.45, 0.42, 0.39, 0.37, 0.34, 0.31, 0.28,
-    0.26, 0.24, 0.22, 0.20, 0.18, 0.16, 0.14, 0.12, 0.10, 0.08,
-)  # fmt: skip
-
-TOLERANCE_SWEEP: Final = (0.0005, 0.0009, 0.0018, 0.0032, 0.0061, 0.008, 0.012)
+FINEST_TOLERANCE: Final = 0.00025
+COARSEST_TOLERANCE: Final = 0.012
+TOLERANCE_STEPS: Final = 30
 
 HOLD_SWEEP: Final = (1, 2, 3, 4, 5, 6)
 
 _DEFAULT_CANDIDATES: Final[int] = quality.Tier(
-    "probe", 1.0, 1, 0.0005, 0.0, 1.0, "probe"
+    "probe", 1, FINEST_TOLERANCE, 0.0, 1.0, "probe"
 ).candidates
 
 
 @dataclass(frozen=True, slots=True)
 class Point:
-    chroma_weight: float
     tolerance: float
     frame_hold: int
     cost: float
@@ -41,7 +37,6 @@ class Point:
 def measure_point(
     clip: npt.NDArray[np.uint8],
     *,
-    chroma_weight: float,
     tolerance: float,
     frame_hold: int,
     seed: int,
@@ -50,9 +45,8 @@ def measure_point(
     sample_tiles = encode.to_tiles(neocolor.rgb_to_color_index(clip[::4])).reshape(-1, 16, 16)
     result = encode.encode_stream(
         [clip],
-        encode.EncodeOptions(
+        EncodeOptions(
             collect_rendered=False,
-            chroma_weight=chroma_weight,
             frame_hold=frame_hold,
             tolerance=tolerance,
             seed=seed,
@@ -63,7 +57,6 @@ def measure_point(
     )
     minutes = clip.shape[0] / float(frames.VBLANK_FPS) / SECONDS_PER_MINUTE
     return Point(
-        chroma_weight=chroma_weight,
         tolerance=tolerance,
         frame_hold=frame_hold,
         cost=result.stats.tile_count / minutes,
@@ -100,11 +93,11 @@ def choose(measured: Sequence[Point], *, count: int) -> list[Point]:
 
 
 def _summary(entry: Point) -> str:
-    colour = f"colour at {round(entry.chroma_weight * 100)}%"
+    redrawn = f"redrawn past {entry.tolerance:.5f}"
     if entry.frame_hold == 1:
-        return f"every frame, {colour}"
+        return f"every frame, {redrawn}"
     fps = float(frames.VBLANK_FPS) / entry.frame_hold
-    return f"{fps:.0f} fps, {colour}"
+    return f"{fps:.0f} fps, {redrawn}"
 
 
 def to_tiers(measured: Sequence[Point], *, reference_cost: float) -> list[quality.Tier]:
@@ -112,7 +105,6 @@ def to_tiers(measured: Sequence[Point], *, reference_cost: float) -> list[qualit
         quality.Tier(
             name=f"q{index + 1:02d}",
             candidates=0 if index == 0 else _DEFAULT_CANDIDATES,
-            chroma_weight=entry.chroma_weight,
             frame_hold=entry.frame_hold,
             tolerance=entry.tolerance,
             denoise=0.0,
@@ -134,32 +126,29 @@ def sweep(
     info = ffmpeg.probe(source)
     windows = calibrate.sample_windows(info.duration, count=count, seconds=seconds)
     clip = calibrate.windowed_clip(source, windows)
-    colour_points = [
+    full_rate = [
         measure_point(
             clip,
-            chroma_weight=chroma,
             tolerance=tolerance,
             frame_hold=1,
             seed=seed,
             dither=dither,
         )
-        for chroma, tolerance in zip(CHROMA_SWEEP, _paired_tolerances(), strict=True)
+        for tolerance in _tolerances()
     ]
     hold_points = [
         measure_point(
             clip,
-            chroma_weight=CHROMA_SWEEP[-1],
-            tolerance=TOLERANCE_SWEEP[-1],
+            tolerance=COARSEST_TOLERANCE,
             frame_hold=hold,
             seed=seed,
             dither=dither,
         )
         for hold in HOLD_SWEEP[1:]
     ]
-    return [*colour_points, *hold_points]
+    return [*full_rate, *hold_points]
 
 
-def _paired_tolerances() -> list[float]:
-    span = len(CHROMA_SWEEP) - 1
-    low, high = math.log(TOLERANCE_SWEEP[0]), math.log(TOLERANCE_SWEEP[-1])
-    return [math.exp(low + (high - low) * index / span) for index in range(len(CHROMA_SWEEP))]
+def _tolerances() -> list[float]:
+    ratio, last = COARSEST_TOLERANCE / FINEST_TOLERANCE, TOLERANCE_STEPS - 1
+    return [FINEST_TOLERANCE * ratio ** (step / last) for step in range(TOLERANCE_STEPS)]

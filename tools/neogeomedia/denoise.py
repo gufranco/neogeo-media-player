@@ -7,8 +7,10 @@ from typing import Final
 
 import numpy as np
 from fmvcore import colour
+from fmvcore.traits import Traits, traits_of
 
 from neogeomedia import encode, frames, neocolor, palettes, quality
+from neogeomedia.encodeoptions import EncodeOptions
 
 CANDIDATES: Final = (0.0, 1.0, 2.0, 4.0)
 WINDOW_SECONDS: Final = 2.0
@@ -37,6 +39,7 @@ class _Trial:
     tier: quality.Tier
     start: float
     window: float
+    traits: Traits
     reference: np.ndarray
     dither: float
 
@@ -50,24 +53,30 @@ def measure(
     candidates: Sequence[float] = CANDIDATES,
     dither: float = palettes.MAX_DITHER,
 ) -> list[Score]:
-    reference = frames.decode(source, start=start, duration=window)
-    trial = _Trial(source, tier, start, window, reference, dither)
+    traits = traits_of(source, start=start, duration=window)
+    reference = frames.decode(source, start=start, duration=window, traits=traits)
+    trial = _Trial(source, tier, start, window, traits, reference, dither)
     return [_score(trial, strength) for strength in candidates]
 
 
 def _score(trial: _Trial, strength: float) -> Score:
-    clip = frames.decode(trial.source, start=trial.start, duration=trial.window, denoise=strength)
+    clip = frames.decode(
+        trial.source,
+        start=trial.start,
+        duration=trial.window,
+        denoise=strength,
+        traits=trial.traits,
+    )
     result = encode.encode(clip, _options(trial.tier, trial.dither))
     shown = neocolor.color_index_to_rgb(result.rendered)
     error = colour.blurred_error(shown, trial.reference[: shown.shape[0]])
     return Score(strength=strength, error=error, tiles=result.stats.tile_count)
 
 
-def _options(tier: quality.Tier, dither: float) -> encode.EncodeOptions:
-    return encode.EncodeOptions(
+def _options(tier: quality.Tier, dither: float) -> EncodeOptions:
+    return EncodeOptions(
         tolerance=tier.tolerance,
         candidates=tier.candidates,
-        chroma_weight=tier.chroma_weight,
         frame_hold=tier.frame_hold,
         dither=dither,
     )

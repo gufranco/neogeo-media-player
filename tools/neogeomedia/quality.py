@@ -26,7 +26,6 @@ FLAT_SPAN: Final = 1e-12
 @dataclass(frozen=True, slots=True)
 class Tier:
     name: str
-    chroma_weight: float
     frame_hold: int
     tolerance: float
     denoise: float
@@ -36,41 +35,41 @@ class Tier:
 
 
 LADDER: Final = (
-    Tier("q01", 1.0, 1, 0.000500, 0.0, 1.529, "every frame, colour at 100%", candidates=0),
-    Tier("q02", 0.94, 1, 0.000558, 0.0, 1.497, "every frame, colour at 94%"),
-    Tier("q03", 0.89, 1, 0.000623, 0.0, 1.459, "every frame, colour at 89%"),
-    Tier("q04", 0.84, 1, 0.000695, 0.0, 1.415, "every frame, colour at 84%"),
-    Tier("q05", 0.79, 1, 0.000775, 0.0, 1.376, "every frame, colour at 79%"),
-    Tier("q06", 0.74, 1, 0.000865, 0.0, 1.336, "every frame, colour at 74%"),
-    Tier("q07", 0.7, 1, 0.000965, 0.0, 1.300, "every frame, colour at 70%"),
-    Tier("q08", 0.66, 1, 0.001077, 0.0, 1.268, "every frame, colour at 66%"),
-    Tier("q09", 0.62, 1, 0.001201, 0.0, 1.237, "every frame, colour at 62%"),
-    Tier("q10", 0.58, 1, 0.001341, 0.0, 1.207, "every frame, colour at 58%"),
-    Tier("q11", 0.54, 1, 0.001496, 0.0, 1.178, "every frame, colour at 54%"),
-    Tier("q12", 0.51, 1, 0.001669, 0.0, 1.149, "every frame, colour at 51%"),
-    Tier("q13", 0.48, 1, 0.001862, 0.0, 1.120, "every frame, colour at 48%"),
-    Tier("q14", 0.45, 1, 0.002078, 0.0, 1.090, "every frame, colour at 45%"),
-    Tier("q15", 0.42, 1, 0.002319, 0.0, 1.060, "every frame, colour at 42%"),
-    Tier("q16", 0.39, 1, 0.002587, 0.0, 1.030, "every frame, colour at 39%"),
-    Tier("q17", 0.37, 1, 0.002887, 0.0, 1.000, "every frame, colour at 37%"),
-    Tier("q18", 0.34, 1, 0.003222, 0.0, 0.969, "every frame, colour at 34%"),
-    Tier("q19", 0.31, 1, 0.003595, 0.0, 0.938, "every frame, colour at 31%"),
-    Tier("q20", 0.28, 1, 0.004011, 0.0, 0.907, "every frame, colour at 28%"),
-    Tier("q21", 0.26, 1, 0.004475, 0.0, 0.876, "every frame, colour at 26%"),
-    Tier("q22", 0.24, 1, 0.004994, 0.0, 0.845, "every frame, colour at 24%"),
-    Tier("q23", 0.22, 1, 0.005572, 0.0, 0.813, "every frame, colour at 22%"),
-    Tier("q24", 0.2, 1, 0.006218, 0.0, 0.780, "every frame, colour at 20%"),
-    Tier("q25", 0.18, 1, 0.006938, 0.0, 0.747, "every frame, colour at 18%"),
-    Tier("q26", 0.16, 1, 0.007741, 0.0, 0.713, "every frame, colour at 16%"),
-    Tier("q27", 0.14, 1, 0.008638, 0.0, 0.680, "every frame, colour at 14%"),
-    Tier("q28", 0.12, 1, 0.009638, 0.0, 0.646, "every frame, colour at 12%"),
-    Tier("q29", 0.1, 1, 0.010754, 0.0, 0.613, "every frame, colour at 10%"),
-    Tier("q30", 0.08, 1, 0.012000, 0.0, 0.581, "every frame, colour at 8%"),
-    Tier("q31", 0.08, 2, 0.012000, 0.0, 0.525, "30 fps, colour at 8%"),
-    Tier("q32", 0.08, 3, 0.012000, 0.0, 0.437, "20 fps, colour at 8%"),
-    Tier("q33", 0.08, 4, 0.012000, 0.0, 0.357, "15 fps, colour at 8%"),
-    Tier("q34", 0.08, 5, 0.012000, 0.0, 0.308, "12 fps, colour at 8%"),
-    Tier("q35", 0.08, 6, 0.012000, 0.0, 0.264, "10 fps, colour at 8%"),
+    Tier("q01", 1, 0.000250, 0.0, 1.696, "every frame, redrawn past 0.00025", candidates=0),
+    Tier("q02", 1, 0.000279, 0.0, 1.644, "every frame, redrawn past 0.00028"),
+    Tier("q03", 1, 0.000311, 0.0, 1.594, "every frame, redrawn past 0.00031"),
+    Tier("q04", 1, 0.000347, 0.0, 1.545, "every frame, redrawn past 0.00035"),
+    Tier("q05", 1, 0.000387, 0.0, 1.498, "every frame, redrawn past 0.00039"),
+    Tier("q06", 1, 0.000432, 0.0, 1.452, "every frame, redrawn past 0.00043"),
+    Tier("q07", 1, 0.000483, 0.0, 1.404, "every frame, redrawn past 0.00048"),
+    Tier("q08", 1, 0.000539, 0.0, 1.359, "every frame, redrawn past 0.00054"),
+    Tier("q09", 1, 0.000601, 0.0, 1.315, "every frame, redrawn past 0.00060"),
+    Tier("q10", 1, 0.000670, 0.0, 1.272, "every frame, redrawn past 0.00067"),
+    Tier("q11", 1, 0.000748, 0.0, 1.231, "every frame, redrawn past 0.00075"),
+    Tier("q12", 1, 0.000834, 0.0, 1.189, "every frame, redrawn past 0.00083"),
+    Tier("q13", 1, 0.000931, 0.0, 1.149, "every frame, redrawn past 0.00093"),
+    Tier("q14", 1, 0.001039, 0.0, 1.109, "every frame, redrawn past 0.00104"),
+    Tier("q15", 1, 0.001159, 0.0, 1.072, "every frame, redrawn past 0.00116"),
+    Tier("q16", 1, 0.001293, 0.0, 1.035, "every frame, redrawn past 0.00129"),
+    Tier("q17", 1, 0.001443, 0.0, 1.000, "every frame, redrawn past 0.00144"),
+    Tier("q18", 1, 0.001698, 0.0, 0.948, "every frame, redrawn past 0.00170"),
+    Tier("q19", 1, 0.001999, 0.0, 0.899, "every frame, redrawn past 0.00200"),
+    Tier("q20", 1, 0.002353, 0.0, 0.853, "every frame, redrawn past 0.00235"),
+    Tier("q21", 1, 0.002769, 0.0, 0.809, "every frame, redrawn past 0.00277"),
+    Tier("q22", 1, 0.003259, 0.0, 0.759, "every frame, redrawn past 0.00326"),
+    Tier("q23", 1, 0.003836, 0.0, 0.713, "every frame, redrawn past 0.00384"),
+    Tier("q24", 1, 0.004514, 0.0, 0.669, "every frame, redrawn past 0.00451"),
+    Tier("q25", 1, 0.005313, 0.0, 0.628, "every frame, redrawn past 0.00531"),
+    Tier("q26", 1, 0.006254, 0.0, 0.587, "every frame, redrawn past 0.00625"),
+    Tier("q27", 1, 0.007360, 0.0, 0.542, "every frame, redrawn past 0.00736"),
+    Tier("q28", 1, 0.008663, 0.0, 0.501, "every frame, redrawn past 0.00866"),
+    Tier("q29", 1, 0.010196, 0.0, 0.463, "every frame, redrawn past 0.01020"),
+    Tier("q30", 1, 0.012000, 0.0, 0.428, "every frame, redrawn past 0.01200"),
+    Tier("q31", 2, 0.012000, 0.0, 0.418, "30 fps, redrawn past 0.01200"),
+    Tier("q32", 3, 0.012000, 0.0, 0.385, "20 fps, redrawn past 0.01200"),
+    Tier("q33", 4, 0.012000, 0.0, 0.367, "15 fps, redrawn past 0.01200"),
+    Tier("q34", 5, 0.012000, 0.0, 0.343, "12 fps, redrawn past 0.01200"),
+    Tier("q35", 6, 0.012000, 0.0, 0.317, "10 fps, redrawn past 0.01200"),
 )
 REFERENCE_TIER: Final = "q17"
 
@@ -267,8 +266,7 @@ def _selected_lines(chosen: Fit) -> list[str]:
         "",
         f"Selected: {tier.name}",
         f"  {tier.summary}",
-        f"  chroma weight {tier.chroma_weight}, frame hold {tier.frame_hold},"
-        f" tolerance {tier.tolerance}, denoise {tier.denoise}",
+        f"  frame hold {tier.frame_hold}, tolerance {tier.tolerance}, denoise {tier.denoise}",
         f"  holds {clock(chosen.capacity_minutes)}, uses {clock(chosen.minutes)},"
         f" {clock(chosen.spare_minutes)} spare",
     ]

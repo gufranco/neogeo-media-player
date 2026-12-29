@@ -1,80 +1,90 @@
 from __future__ import annotations
 
+import subprocess
+
+import numpy as np
 import pytest
+from fmvcore import stages
+from fmvcore.traits import Traits
 
 from neogeomedia import frames
 
-FILL_CHAIN = "crop=960:720,scale=320:224:flags=lanczos,fps=15625/264,format=rgb24"
 DENOISER = "hqdn3d=4:3:6:4.5"
+RATE = "fps=15625/264"
 
 
-def widescreen() -> frames.Geometry:
-    return frames.plan_geometry(1280, 720, 320, 224)
+def position(chain: list[str], prefix: str) -> int:
+    return next(index for index, stage in enumerate(chain) if stage.startswith(prefix))
+
+
+def traits(**known) -> Traits:
+    plain = {"bars": None, "interlaced": False, "pixel_aspect": 1.0, "matrix": ()}
+    return Traits(**{**plain, **known})
 
 
 class TestFilterChain:
-    def test_the_chain_crops_then_scales_then_resamples(self):
+    def test_the_chain_fills_the_screen_then_resamples_then_asks_for_rgb(self):
         # Arrange
-        geometry = widescreen()
+        filled = stages.filled(320, 224, scaler="lanczos", shape=frames.PIXEL_ASPECT)
 
         # Act
-        chain = frames.build_filter(geometry)
+        chain = frames.build_stages()
 
         # Assert
-        assert chain == FILL_CHAIN
-        assert chain.index("crop=") < chain.index("scale=") < chain.index("fps=")
+        assert chain == [*filled, RATE, *stages.to_rgb()]
 
-    def test_the_chain_requests_packed_rgb_output(self):
+    def test_a_source_with_tall_pixels_is_cropped_by_what_a_viewer_sees(self):
         # Arrange
-        geometry = widescreen()
+        shape = frames.PIXEL_ASPECT / 1.5
 
         # Act
-        chain = frames.build_filter(geometry)
+        chain = frames.build_stages(traits=traits(pixel_aspect=1.5))
 
         # Assert
-        assert chain.endswith("format=rgb24")
+        assert chain[:2] == stages.filled(320, 224, scaler="lanczos", shape=shape)[:2]
 
-    def test_a_filled_chain_carries_no_padding(self):
+    def test_an_interlaced_source_is_deinterlaced_before_it_is_scaled(self):
         # Arrange
-        geometry = widescreen()
+        source = traits(interlaced=True)
 
         # Act
-        chain = frames.build_filter(geometry)
+        chain = frames.build_stages(traits=source)
 
         # Assert
-        assert "pad=" not in chain
+        assert chain[0] == stages.DEINTERLACE
+        assert position(chain, "bwdif") < position(chain, "scale")
 
 
 class TestDenoise:
     def test_the_chain_has_no_denoiser_by_default(self):
         # Arrange
-        geometry = widescreen()
+        strength = 0.0
 
         # Act
-        chain = frames.build_filter(geometry)
+        chain = frames.build_stages(denoise=strength)
 
         # Assert
-        assert "hqdn3d" not in chain
-
-    def test_a_positive_strength_inserts_the_denoiser(self):
-        # Arrange
-        geometry = widescreen()
-
-        # Act
-        chain = frames.build_filter(geometry, denoise=1.0)
-
-        # Assert
-        assert f",{DENOISER}," in chain
+        assert not any(stage.startswith("hqdn3d") for stage in chain)
 
     def test_the_denoiser_runs_after_the_downscale_and_before_the_resample(self):
         # Arrange
-        geometry = widescreen()
+        strength = 1.0
 
         # Act
-        chain = frames.build_filter(geometry, denoise=1.0)
+        chain = frames.build_stages(denoise=strength)
 
         # Assert
-        assert chain.index("scale=") < chain.index("hqdn3d") < chain.index("fps=")
+        assert position(chain, "scale") < chain.index(DENOISER) < chain.index(RATE)
+
+    def test_a_denoised_picture_has_its_black_settled_last(self):
+        # Arrange
+        strength = 1.0
+
+        # Act
+        chain = frames.build_stages(denoise=strength)
+
+        # Assert
+        assert chain[-1] == stages.settled_black()
 
     @pytest.mark.parametrize(
         ("strength", "expected"),
@@ -96,57 +106,40 @@ class TestMotionBlur:
     @pytest.mark.parametrize("motion_blur", [0, 1], ids=["by default", "a single frame"])
     def test_no_blur_is_added_without_a_window(self, motion_blur):
         # Arrange
-        geometry = widescreen()
+        plain = frames.build_stages()
 
         # Act
-        chain = frames.build_filter(geometry, motion_blur=motion_blur)
+        chain = frames.build_stages(motion_blur=motion_blur)
 
         # Assert
-        assert chain == FILL_CHAIN
+        assert chain == plain
 
-    def test_blur_averages_the_requested_frame_count(self):
+    def test_blur_averages_the_requested_frames_before_the_resample(self):
         # Arrange
-        geometry = widescreen()
+        window = 3
 
         # Act
-        chain = frames.build_filter(geometry, motion_blur=3)
+        chain = frames.build_stages(motion_blur=window)
 
         # Assert
-        assert ",tmix=frames=3," in chain
+        assert chain.index("tmix=frames=3") < chain.index(RATE)
 
-    def test_blur_runs_before_the_frame_rate_resample(self):
+
+@pytest.mark.ffmpeg
+class TestTheColoursReadBack:
+    def test_a_flat_colour_in_the_television_matrix_comes_back_as_itself(self, tmp_path):
         # Arrange
-        geometry = widescreen()
+        film = tmp_path / "flat.mkv"
+        source = "color=c=0xC04020:s=640x480:r=25:d=0.4"
+        matrix = "scale=out_color_matrix=smpte170m:out_range=tv,format=yuv444p"
+        tagged = ["-colorspace", "smpte170m", "-color_range", "tv", "-c:v", "ffv1"]
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-vf", matrix, *tagged, film],
+            check=True,
+        )
 
         # Act
-        chain = frames.build_filter(geometry, motion_blur=2)
+        decoded = frames.decode(film, start=0.0, duration=0.2)
 
         # Assert
-        assert chain.index("tmix") < chain.index("fps=")
-
-
-class TestDeinterlacing:
-    @pytest.mark.parametrize(
-        ("deinterlace", "present"),
-        [(True, True), (False, False)],
-        ids=["added when needed", "absent otherwise"],
-    )
-    def test_the_deinterlacer_is_only_added_when_needed(self, deinterlace, present):
-        # Arrange
-        geometry = frames.plan_geometry(640, 480)
-
-        # Act
-        chain = frames.build_filter(geometry, deinterlace=deinterlace)
-
-        # Assert
-        assert ("yadif=mode=0:parity=-1:deint=0" in chain) is present
-
-    def test_the_deinterlacer_runs_before_the_scaler(self):
-        # Arrange
-        geometry = frames.plan_geometry(640, 480)
-
-        # Act
-        chain = frames.build_filter(geometry, deinterlace=True)
-
-        # Assert
-        assert chain.index("yadif") < chain.index("scale=")
+        assert np.abs(decoded.astype(int) - (0xC0, 0x40, 0x20)).max() <= 2

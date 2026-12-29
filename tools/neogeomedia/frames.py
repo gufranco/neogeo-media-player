@@ -9,9 +9,8 @@ from typing import Final
 
 import numpy as np
 import numpy.typing as npt
-from fmvcore import ffmpeg, source
-
-_ANALYSIS_SECONDS: Final = 8.0
+from fmvcore import ffmpeg, stages
+from fmvcore.traits import PLAIN, Traits, traits_of
 
 VBLANK_FPS: Final = Fraction(6_000_000, 384 * 264)
 DISPLAY_ASPECT: Final = 4 / 3
@@ -21,6 +20,7 @@ TARGET_WIDTH: Final = 320
 TARGET_HEIGHT: Final = 224
 TILE_PX: Final = 16
 RGB_CHANNELS: Final = 3
+SCALER: Final = "lanczos"
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,13 +45,6 @@ class Denoise:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class Geometry:
-    crop: tuple[int, int]
-    image: tuple[int, int]
-    target: tuple[int, int]
-
-
 def frame_count(*, seconds: float) -> int:
     return int(seconds * VBLANK_FPS)
 
@@ -68,68 +61,29 @@ def source_frames_kept(hold: int, source_fps: float) -> float:
     return min(1.0, effective / float(source_fps))
 
 
-def _analysed_size(info: ffmpeg.SourceInfo, analysis: source.SourceAnalysis) -> tuple[int, int]:
-    if analysis.crop is None:
-        return info.width, info.height
-    return analysis.crop[0], analysis.crop[1]
-
-
-def _even(value: int) -> int:
-    return value - (value % 2)
-
-
-def _fill_geometry(source_width: int, source_height: int, target: tuple[int, int]) -> Geometry:
-    target_aspect = (target[0] / target[1]) * PIXEL_ASPECT
-    if source_width / source_height > target_aspect:
-        crop = (_even(round(source_height * target_aspect)), _even(source_height))
-    else:
-        crop = (_even(source_width), _even(round(source_width / target_aspect)))
-    return Geometry(crop=crop, image=target, target=target)
-
-
-def plan_geometry(
-    source_width: int,
-    source_height: int,
-    target_width: int = TARGET_WIDTH,
-    target_height: int = TARGET_HEIGHT,
-) -> Geometry:
-    return _fill_geometry(source_width, source_height, (target_width, target_height))
-
-
-def _source_stages(deinterlace: bool, pre_crop: tuple[int, int, int, int] | None) -> list[str]:
-    stages = ["yadif=mode=0:parity=-1:deint=0"] if deinterlace else []
-    if pre_crop is None:
-        return stages
-    bar_w, bar_h, bar_x, bar_y = pre_crop
-    return [*stages, f"crop={bar_w}:{bar_h}:{bar_x}:{bar_y}"]
-
-
 def _picture_stages(denoise: float, motion_blur: int) -> list[str]:
     cleaned = [Denoise().scaled(denoise).to_filter()] if denoise > 0.0 else []
     blurred = [f"tmix=frames={motion_blur}"] if motion_blur > 1 else []
     return [*cleaned, *blurred]
 
 
-def build_filter(
-    geometry: Geometry,
+def build_stages(
+    *,
+    size: tuple[int, int] = (TARGET_WIDTH, TARGET_HEIGHT),
     fps: Fraction = VBLANK_FPS,
     denoise: float = 0.0,
     motion_blur: int = 0,
-    *,
-    deinterlace: bool = False,
-    pre_crop: tuple[int, int, int, int] | None = None,
-) -> str:
-    crop_w, crop_h = geometry.crop
-    image_w, image_h = geometry.image
-    stages = [
-        *_source_stages(deinterlace, pre_crop),
-        f"crop={crop_w}:{crop_h}",
-        f"scale={image_w}:{image_h}:flags=lanczos",
+    traits: Traits = PLAIN,
+) -> list[str]:
+    width, height = size
+    return [
+        *traits.opening(),
+        *stages.filled(width, height, scaler=SCALER, shape=PIXEL_ASPECT / traits.pixel_aspect),
         *_picture_stages(denoise, motion_blur),
         f"fps={fps.numerator}/{fps.denominator}",
-        "format=rgb24",
+        *stages.to_rgb(),
+        *([stages.settled_black()] if denoise > 0.0 else []),
     ]
-    return ",".join(stages)
 
 
 def decode(
@@ -141,9 +95,10 @@ def decode(
     target_height: int = TARGET_HEIGHT,
     denoise: float = 0.0,
     motion_blur: int = 0,
+    traits: Traits | None = None,
 ) -> npt.NDArray[np.uint8]:
     wanted = frame_count(seconds=duration)
-    window = Window(start, duration, (target_width, target_height), denoise, motion_blur)
+    window = Window(start, duration, (target_width, target_height), denoise, motion_blur, traits)
     produced = list(_frames(Path(path), window, wanted))
     if not produced:
         msg = f"ffmpeg produced no frames for {path} at {start}s for {duration}s"
@@ -166,6 +121,7 @@ class Window:
     size: tuple[int, int]
     denoise: float
     motion_blur: int
+    traits: Traits | None
 
 
 def stream(
@@ -178,9 +134,10 @@ def stream(
     denoise: float = 0.0,
     motion_blur: int = 0,
     chunk_frames: int = DEFAULT_CHUNK_FRAMES,
+    traits: Traits | None = None,
 ) -> Iterator[npt.NDArray[np.uint8]]:
     wanted = frame_count(seconds=duration)
-    window = Window(start, duration, (target_width, target_height), denoise, motion_blur)
+    window = Window(start, duration, (target_width, target_height), denoise, motion_blur, traits)
     pending = iter(_frames(Path(path), window, wanted))
     for _ in range(wanted):
         batch = list(islice(pending, chunk_frames))
@@ -190,31 +147,18 @@ def stream(
 
 
 def _frames(path: Path, window: Window, wanted: int) -> Iterator[npt.NDArray[np.uint8]]:
-    info = ffmpeg.probe(path)
-    analysis = source.analyse(
-        path, start=window.start, duration=min(window.duration, _ANALYSIS_SECONDS)
-    )
-    width, height = _analysed_size(info, analysis)
-    target_width, target_height = window.size
-    geometry = plan_geometry(width, height, target_width, target_height)
-    chain = build_filter(
-        geometry,
+    width, height = window.size
+    chain = build_stages(
+        size=window.size,
         denoise=window.denoise,
         motion_blur=window.motion_blur,
-        deinterlace=analysis.interlaced,
-        pre_crop=analysis.crop,
+        traits=window.traits or traits_of(path, start=window.start, duration=window.duration),
     )
-    command = ffmpeg.frame_command(
-        path, start=window.start, duration=window.duration, stages=[chain]
-    )
-    shape = (target_height, target_width, RGB_CHANNELS)
+    command = ffmpeg.frame_command(path, start=window.start, duration=window.duration, stages=chain)
+    shape = (height, width, RGB_CHANNELS)
     yield from islice(
         ffmpeg.stream_frames(command, path=path, shape=shape, max_frames=wanted), wanted
     )
-
-
-def bars(path: Path, *, start: float, duration: float) -> source.Bars | None:
-    return source.analyse(path, start=start, duration=min(duration, _ANALYSIS_SECONDS)).crop
 
 
 def sample(
@@ -225,11 +169,17 @@ def sample(
     stride: int,
     denoise: float = 0.0,
     motion_blur: int = 0,
+    traits: Traits | None = None,
 ) -> npt.NDArray[np.uint8]:
     kept: list[npt.NDArray[np.uint8]] = []
     index = 0
     for chunk in stream(
-        path, start=start, duration=duration, denoise=denoise, motion_blur=motion_blur
+        path,
+        start=start,
+        duration=duration,
+        denoise=denoise,
+        motion_blur=motion_blur,
+        traits=traits,
     ):
         offsets = [i for i in range(len(chunk)) if (index + i) % stride == 0]
         if offsets:

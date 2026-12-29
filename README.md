@@ -213,7 +213,7 @@ Sound is ADPCM-B on the YM2610, streamed from its own voice ROM. The baker encod
 
 ### Prior art
 
-- **Resident Evil 2 on the Nintendo 64.** Angel Studios fit 15 minutes of video into a 24 MiB budget, decoded in software with no video hardware. Chroma subsampling is the technique the family carries, as the chroma weight on the shared Oklab metric. [Angel Studios postmortem](https://www.gamedeveloper.com/programming/postmortem-angel-studios-i-resident-evil-2-i-n64-version-)
+- **Resident Evil 2 on the Nintendo 64.** Angel Studios fit 15 minutes of video into a 24 MiB budget, decoded in software with no video hardware. Its chroma subsampling is the idea behind `--chroma-weight`, which charges colour error less than lightness. [Angel Studios postmortem](https://www.gamedeveloper.com/programming/postmortem-angel-studios-i-resident-evil-2-i-n64-version-)
 - **RoQ**, used by The 11th Hour and Quake III: a vector quantizer with per-frame codebooks capped at 256 entries, so a bounded number of new fragments enter per frame. This is the shape of the baker's tile dictionary with a per-frame cap. [MultimediaWiki](https://wiki.multimedia.cx/index.php/RoQ)
 - **Bad Apple on the Neo Geo** by HPMAN: 320x224, 13,167 frames, about four minutes in roughly 3 MB. One bit and one palette, so tile deduplication is at its best case, but it shows tile-streamed video with synced audio on real hardware. [yAronet](https://www.yaronet.com/topics/188010-bad-apple-demo-datlibdatimageneosoundbuilder)
 
@@ -300,7 +300,7 @@ That measures the source, settles the highest quality rung that fits a cartridge
 | `--preview out.mp4` | Also render what the cartridge will show, for checking by eye: enlarged six times with every pixel kept sharp, in a form every phone and computer plays. A `.mkv` is lossless at the console's size, and a `.png` holds four frames beside their source instead |
 | `--silent` | Leave sound out. Sound has its own ROM, so the picture gains no room |
 | `--seek-every 10` | Seconds between the points C and D jump to. At least one frame |
-| `--dither 0.5` | An ordered dither strength from 0 to 1. Default: 1, full strength; 0 bakes fastest, with no dither |
+| `--dither 0.5` | Dot strength from 0 to 1. Default: 1, full strength; 0 draws every pixel in its nearest colour and bakes fastest |
 | `--bundle DIR` | A folder to write a drop-in copy of the player library and this film into |
 | `--bake-only` | Stop before the ROM build |
 | `--build-dir DIR` | Put everything somewhere other than `build/` |
@@ -422,7 +422,7 @@ Each of these was built and measured before being turned off. [`CHANGELOG.md`](C
 - **Palette-only fades**: 35.7% of frames change at all, and only 4.6% of those are one global brightness scale
 - **Sprite-position motion compensation**: the grid tiles the raster, so moving a sprite shifts a whole 16-pixel column, and content almost never pans by exactly one tile
 - **Near-duplicate merging in the dictionary**: 1% to 3% at thresholds fine enough to be invisible; only signatures coarse enough to destroy detail reach 48%
-- **A richer rung than `q17` on the reference film**: `q16` fits at 82% of the C-ROM and returns the same `displayed_error` to six decimals for 12,697 more tiles. The rate controller's ceiling binds at the top of the ladder, not the C-ROM
+- **Charging colour error less on the cheaper rungs**: full colour weight looked closer to the film at `q17` and `q30`, by 5.1% and 6.7% of blurred error, for slightly fewer tiles. `--chroma-weight` still sets it by hand
 - **Dithering the source before quantisation**: no measurable effect. The banding comes from the 15 colours a tile may use, not from the colour word
 
 ### Kept
@@ -432,7 +432,7 @@ Each of these was built and measured before being turned off. [`CHANGELOG.md`](C
 - **A calibration anchor on a frame-hold rung**: the hold rungs had been extrapolated, up to 26% optimistic; a fourth anchor measures them
 - **24 short calibration windows**: window count, not sample length, sets the accuracy. 3 windows read 0.62 of the true rate and 12 read 0.91; 24 land within a percent for 72 seconds of sampling
 - **Measured denoise per film**: a two-second window at 0, 1, 2 and 4, scored against the undenoised source on the blurred error. It picks 1 for the Popeye cartoon, 1.7% lower error with fewer tiles, and 0 for the other five films
-- **Ordered dithering, on by default**: an 8x8 threshold inside palette assignment, which keeps identical tiles interning as one. It draws through sixteen pattern picks a colour, which can mix three or more entries of a bank, and beats no dither on all six films by 2.1% to 9.1% of blurred error, and four picks by 1.6% to 3.8%, for 1.4% to 7.8% more tiles, where the earlier two-entry mix tied. A bake takes six to nine times as long; `--dither 0` bakes fastest
+- **Dots placed by how the tile looks**: each tile is drawn by a search that moves its pixels until the tile, blurred as the eye blurs it, sits closest to the film. With redraws judged the same way, blurred error falls 12.6% to 37.3% on the six regression films at `q17`, 26.2% on average, for 4.4% more tiles, against the pattern dither it replaced. Tiles that would be identical stay identical, so they are still stored once
 - **Palette entry migration**: each bank's weakest colour moves to the part of the bank with the most error, up to ten rounds, kept only when error falls. 1.3% to 5.4% lower blurred error on all six films, with equal or fewer tiles
 
 ### What a cartridge costs
@@ -528,7 +528,7 @@ uv --project tools run ruff format --check tools/
 uv --project tools run ruff check tools/
 
 # Type gate
-uv --project tools run mypy tools/neogeomedia tools/scripts
+uv --project tools run mypy --config-file tools/pyproject.toml tools/neogeomedia tools/scripts
 
 # Build the ROM from whatever is already baked, in the pinned toolchain image
 make rom

@@ -130,6 +130,17 @@ class TestMovementFloor:
         # Assert
         assert floor == content.MOVEMENT_FLOOR_MINIMUM
 
+    def test_a_window_past_the_end_is_refused_by_name(self, still_clip):
+        # Arrange
+        past = 100.0
+
+        # Act
+        with pytest.raises(ValueError, match="no frames") as raised:
+            content.movement_floor(still_clip, start=past, duration=0.2)
+
+        # Assert
+        assert str(raised.value) == f"{still_clip.name} has no frames from 100 seconds on"
+
     def test_a_still_source_asks_for_a_low_floor(self, still_clip):
         # Arrange
         path = still_clip

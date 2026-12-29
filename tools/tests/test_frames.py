@@ -7,11 +7,6 @@ import pytest
 from neogeomedia import frames
 
 
-def displayed_aspect(geometry: frames.Geometry) -> float:
-    width, height = geometry.image
-    return (width / height) * frames.PIXEL_ASPECT
-
-
 class TestVblankRate:
     def test_the_vblank_rate_matches_the_neo_geo_raster(self):
         # Arrange
@@ -49,51 +44,6 @@ class TestFrameCount:
 
         # Assert
         assert frame_total == count
-
-
-class TestFillGeometry:
-    @pytest.mark.parametrize(
-        ("source", "crop"),
-        [((1280, 720), (960, 720)), ((720, 1280), (720, 540)), ((640, 480), (640, 480))],
-        ids=[
-            "a wider source is cropped horizontally",
-            "a taller source is cropped vertically",
-            "a matching aspect is not cropped",
-        ],
-    )
-    def test_fill_crops_the_source_to_the_displayed_aspect(self, source, crop):
-        # Arrange
-        width, height = source
-
-        # Act
-        geometry = frames.plan_geometry(width, height, 320, 224)
-
-        # Assert
-        assert geometry.crop == crop
-        assert geometry.crop[0] <= width
-        assert geometry.crop[1] <= height
-
-    def test_fill_uses_the_whole_target_frame(self):
-        # Arrange
-        width, height = 1280, 720
-
-        # Act
-        geometry = frames.plan_geometry(width, height, 320, 224)
-
-        # Assert
-        assert geometry.image == (320, 224)
-
-    def test_crop_dimensions_stay_even(self):
-        # Arrange
-        width, height = 1281, 721
-
-        # Act
-        geometry = frames.plan_geometry(width, height, 320, 224)
-
-        # Assert
-        assert geometry.crop == (960, 720)
-        assert geometry.crop[0] % 2 == 0
-        assert geometry.crop[1] % 2 == 0
 
 
 class TestFrameHoldPlanning:
@@ -141,38 +91,6 @@ class TestFrameHoldPlanning:
 
 
 class TestDisplayAspect:
-    def test_a_widescreen_source_keeps_its_shape(self):
-        # Arrange
-        width, height = 1280, 720
-
-        # Act
-        geometry = frames.plan_geometry(width, height)
-
-        # Assert
-        assert geometry.crop[0] / geometry.crop[1] == pytest.approx(
-            displayed_aspect(geometry), rel=1e-3
-        )
-
-    def test_a_four_by_three_source_is_not_cropped_sideways(self):
-        # Arrange
-        width, height = 640, 480
-
-        # Act
-        geometry = frames.plan_geometry(width, height)
-
-        # Assert
-        assert geometry.crop[0] == 640
-
-    def test_the_crop_is_narrower_than_the_raster_ratio(self):
-        # Arrange
-        raster_ratio = 320 / 224
-
-        # Act
-        geometry = frames.plan_geometry(1280, 720)
-
-        # Assert
-        assert geometry.crop[0] / geometry.crop[1] < raster_ratio
-
     def test_the_pixel_aspect_follows_from_a_four_by_three_screen(self):
         # Arrange
         screen_aspect, raster_width, raster_height = 4 / 3, 320, 224

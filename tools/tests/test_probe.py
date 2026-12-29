@@ -34,8 +34,8 @@ class TestSearching:
         [
             (60_000.0, "q01"),
             (100_000.0, "q16"),
-            (140_000.0, "q25"),
-            (250_000.0, "q33"),
+            (140_000.0, "q23"),
+            (250_000.0, "q31"),
             (400_000.0, None),
         ],
     )
@@ -113,7 +113,7 @@ class TestSearching:
         # Assert
         assert {name: rate for name, rate in found.rates.items() if rate is not None} == {
             "q17": pytest.approx(100_000.0),
-            "q16": pytest.approx(103_000.0),
+            "q16": pytest.approx(103_500.0),
         }
 
     def test_a_fully_settled_source_bakes_nothing(self):
@@ -193,7 +193,7 @@ class TestARescuedRungDoesNotCount:
         found = search(measure)
 
         # Assert
-        assert found.tier == quality.tier_by_name("q27")
+        assert found.tier == quality.tier_by_name("q24")
 
     def test_an_exhausted_reading_never_becomes_a_rate(self):
         # Arrange
@@ -204,9 +204,9 @@ class TestARescuedRungDoesNotCount:
 
         # Assert
         assert {name: rate for name, rate in found.rates.items() if rate is not None} == {
-            "q33": pytest.approx(35_700.0),
-            "q29": pytest.approx(61_300.0),
-            "q27": pytest.approx(68_000.0),
+            "q33": pytest.approx(36_700.0),
+            "q25": pytest.approx(62_800.0),
+            "q24": pytest.approx(66_900.0),
         }
 
     @pytest.mark.parametrize(

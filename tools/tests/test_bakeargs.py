@@ -220,7 +220,7 @@ class TestCommandLine:
 class TestPick:
     def test_an_unset_knob_falls_back_to_the_built_in_default(self):
         # Arrange
-        fallback = 0.0005
+        fallback = 0.00025
 
         # Act
         picked = bakeargs.pick(None, None, fallback)

@@ -238,5 +238,5 @@ class TestEpochSamples:
         # Assert
         assert samples is not None
         assert [start for start, _ in samples] == [0, 4]
-        assert [tiles.shape for _, tiles in samples] == [(32, 16, 16), (16, 16, 16)]
-        assert int(samples[1][1][0, 0, 0]) == WHITE
+        assert [tiles.shape for _, tiles in samples] == [(16, 16, 16), (16, 16, 16)]
+        assert [int(tiles[0, 0, 0]) for _, tiles in samples] == [BLACK, WHITE]

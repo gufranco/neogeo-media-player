@@ -26,6 +26,7 @@ from neogeomedia import (
     neocolor,
     preview,
     quality,
+    restarts,
     soundtrack,
 )
 from neogeomedia import stream as stream_mod
@@ -267,7 +268,21 @@ def _audio_rate(request: BakeRequest) -> float:
     return quality.audio_hz_for(request.duration / quality.SECONDS_PER_MINUTE)
 
 
-def _bake_voice(request: BakeRequest, baked: Path, rate_hz: float) -> soundtrack.Voice:
+def _seek_frames(request: BakeRequest) -> int:
+    return round(request.seek_every * float(frames.VBLANK_FPS))
+
+
+def _landings(request: BakeRequest, result: encode.EncodeResult) -> list[int]:
+    return restarts.landings(
+        result.stream.keyframes().tolist(),
+        every=_seek_frames(request),
+        frames=result.stats.frames,
+    )
+
+
+def _bake_voice(
+    request: BakeRequest, baked: Path, rate_hz: float, landings: list[int]
+) -> soundtrack.Voice:
     if not request.audio:
         return soundtrack.Voice(path=None, pages=Fraction(0))
     return soundtrack.bake_voice(
@@ -278,6 +293,7 @@ def _bake_voice(request: BakeRequest, baked: Path, rate_hz: float) -> soundtrack
         baked=baked,
         build_dir=request.build_dir,
         conditioning=request.audio_conditioning,
+        landings=landings,
     )
 
 
@@ -292,7 +308,7 @@ def _write_cart_data(request: BakeRequest, result: encode.EncodeResult) -> dict[
     )
     artifacts = blobs.write_payload(blobs.cart_payload(baked, result, subtitle))
     rate_hz = _audio_rate(request)
-    voice = _bake_voice(request, baked, rate_hz)
+    voice = _bake_voice(request, baked, rate_hz, _landings(request, result))
     voiced = artifacts if voice.path is None else {**artifacts, "voice": voice.path}
     settings = codegen.SourceSettings(
         tier_name=self_tier_name(request),
@@ -300,7 +316,7 @@ def _write_cart_data(request: BakeRequest, result: encode.EncodeResult) -> dict[
         frame_hold=request.frame_hold,
         audio_pages=voice.pages,
         audio_hz=rate_hz,
-        seek_frames=round(request.seek_every * float(frames.VBLANK_FPS)),
+        seek_frames=_seek_frames(request),
     )
     asm, header = codegen.write_sources(request.build_dir, voiced, result, settings)
     return {**voiced, "asm": asm, "header": header}

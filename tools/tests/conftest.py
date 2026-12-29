@@ -5,6 +5,7 @@ from fmvcore import testing
 
 from neogeomedia import bake, tiercache
 from tests.bakehelp import lavfi_clip, small_request
+from tests.timelinehelp import built_timeline
 
 FFMPEG_REQUIRED_ENV = "NEOGEOMEDIA_FFMPEG_REQUIRED"
 DECODERS = ("ffmpeg", "ffprobe")
@@ -19,6 +20,11 @@ def never_touch_the_committed_store(tmp_path, monkeypatch, request):
     if request.node.get_closest_marker("reads_real_store"):
         return
     monkeypatch.setattr(tiercache, "default_store", lambda: tmp_path / "tiers.json")
+
+
+@pytest.fixture(scope="session")
+def timeline(tmp_path_factory):
+    return built_timeline(tmp_path_factory.mktemp("timeline"))
 
 
 @pytest.fixture(scope="session")

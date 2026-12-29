@@ -8,6 +8,7 @@ was paid for once and does not need paying for again.
 
 ## Contents
 
+- [Sound that looks ahead and seeks clean](#sound-that-looks-ahead-and-seeks-clean)
 - [Tiles are drawn by how they look](#tiles-are-drawn-by-how-they-look)
 - [The blurred error averages light](#the-blurred-error-averages-light)
 - [Denoise and dither, measured on six films](#denoise-and-dither-measured-on-six-films)
@@ -26,6 +27,41 @@ was paid for once and does not need paying for again.
 - [It plays on a board](#it-plays-on-a-board)
 - [What is left](#what-is-left)
 - [Standing rules for this project](#standing-rules-for-this-project)
+
+## Sound that looks ahead and seeks clean
+
+Four things about the sound changed together.
+
+**The encoder looks ahead.** It used to take the nearest nibble for each
+sample. It now keeps the 32 best paths, because a nibble also sets the next
+step. Mean segmental signal to noise over six seconds of Sintel, Popeye, the
+dance and Hong Kong:
+
+| Rate | Nearest nibble | Looking ahead |
+|---|---|---|
+| 5,600 Hz | 18.8 dB | 20.1 dB |
+| 18,500 Hz | 26.5 dB | 28.3 dB |
+| 55,555 Hz | 37.9 dB | 38.9 dB |
+
+**A seek comes back at the right level.** The chip clears its predictor and
+its step at every start, and the stream took no account of it. One second
+after a start, the level was a median of 416 to 2,293 out of 32,768 wrong
+depending on the film, and 8,042 at worst, which is a thump and then clipping.
+The baker now ends a piece of sound in the chip's starting state before every
+page a seek lands on, and at least once a second elsewhere, for a resume or
+for sound turned back on. Playing from any of those pages stays within 34 of
+playing through.
+
+**The rate is exact.** ffmpeg was asked for a whole number of samples a
+second and the chip plays a fraction, so the sound of a 172-minute film ended
+3 seconds early.
+
+**A late sound track stays late.** Many films start their sound a moment
+after the picture. That gap was dropped, so all of the sound played early.
+
+The search costs under a second of bake for each second of sound at the
+highest rate. None of this changes the player, and it has not been heard on a
+board yet.
 
 ## Tiles are drawn by how they look
 

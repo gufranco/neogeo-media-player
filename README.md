@@ -209,7 +209,7 @@ All 320 by 224 pixels, with nothing framing it. A source of another shape is sca
 
 ### Sound
 
-Sound is ADPCM-B on the YM2610, streamed from its own voice ROM. The baker encodes the soundtrack at the chip's ceiling of 55,555 Hz when the film is short enough, and a longer film gets the highest rate whose last sample still lands on an addressable page of the 16 MiB voice ROM, which comes to about ten minutes at the ceiling. The player starts the stream after frame 0 and re-points it to the matching page on every seek, rewind and fast forward. `--silent` leaves sound out; it lives in its own ROM, so the picture gains nothing from it.
+Sound is ADPCM-B on the YM2610, streamed from its own voice ROM. The baker encodes the soundtrack at the chip's ceiling of 55,555 Hz when the film is short enough, and a longer film gets the highest rate whose last sample still lands on an addressable page of the 16 MiB voice ROM, which comes to about ten minutes at the ceiling. The player starts the stream after frame 0 and re-points it to the matching page on every seek, rewind and fast forward. The encoder looks ahead before it settles on each sample, and it brings the sound back to the chip's starting state on every page a seek lands on, so a seek never comes back at the wrong level. `--silent` leaves sound out; it lives in its own ROM, so the picture gains nothing from it.
 
 ### Prior art
 
@@ -462,7 +462,7 @@ Big Buck Bunny is the test subject rather than the product: freely licensed, lon
 | Displayed error | 0.0010116 |
 | Cartridge | 158 MB |
 
-Audio and video stay locked. Read off the player's own diagnostics counters, the player runs 8 to 9 frames behind the vblank count at 1,800 frames and at 12,000, so the offset is the cost of booting before the movie starts rather than drift. Audio starts immediately after frame 0 is applied and the YM2610 then streams from the same crystal as the raster. Residual error is 3 ms from the ADPCM rate grid across ten minutes, 3 ms from the frame-to-page mapping, and up to 4.6 ms rounding on each seek.
+Audio and video stay locked. Read off the player's own diagnostics counters, the player runs 8 to 9 frames behind the vblank count at 1,800 frames and at 12,000, so the offset is the cost of booting before the movie starts rather than drift. Audio starts immediately after frame 0 is applied and the YM2610 then streams from the same crystal as the raster. The soundtrack is resampled to the chip's exact, fractional rate, so the sound does not drift against the picture. A seek rounds to the nearest page, which is up to 4.6 ms at the highest rate.
 
 A five minute source with grain added at the cartridge's own resolution was built to sit at the edge of the C-ROM deliberately. `--quality search` settled it at `q01` in a single bake at 209,667 tiles per minute, so five minutes came to 1,048,338 tiles against a ceiling of 1,048,576. The 150 MB cartridge boots in MAME and draws the picture with the grain intact.
 

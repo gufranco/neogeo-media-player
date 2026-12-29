@@ -5,7 +5,7 @@ import subprocess
 import pytest
 from fmvcore import condition
 
-from neogeomedia import adpcmb, soundtrack
+from neogeomedia import adpcmb, restarts, soundtrack
 from neogeomedia import frames as frames_mod
 
 pytestmark = pytest.mark.ffmpeg
@@ -237,3 +237,28 @@ class TestAudioVideoAlignment:
 
         # Assert
         assert 512 / rate == pytest.approx(0.0232, abs=0.001)
+
+
+class TestSeekingLandsOnASoundThatStartsClean:
+    def test_a_landing_decodes_from_silence_as_it_plays_through(self, tone_clip, tmp_path):
+        # Arrange
+        baked = tmp_path / "baked"
+        baked.mkdir()
+
+        # Act
+        voice = soundtrack.bake_voice(
+            source=tone_clip,
+            start=0.0,
+            duration=1.0,
+            rate_hz=22050.0,
+            baked=baked,
+            build_dir=tmp_path,
+            landings=[0, 30],
+        )
+
+        # Assert
+        page = restarts.page_at(30, voice.pages)
+        rom = voice.path.read_bytes()
+        through = adpcmb.decode(rom[: 40 * 256], sample_count=40 * 512)[page * 512 :]
+        landed = adpcmb.decode(rom[page * 256 : 40 * 256], sample_count=through.size)
+        assert int(abs(landed - through.astype(int)).max()) <= 32

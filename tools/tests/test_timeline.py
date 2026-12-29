@@ -1,44 +1,18 @@
 from __future__ import annotations
 
 import ctypes
-import shutil
 import struct
-import subprocess
-from pathlib import Path
 
 import pytest
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "fmv" / "timeline.c"
+from tests.timelinehelp import keyframe_table
+
 FPS_NUM = 24
 FPS_DEN = 1
 SUBTITLE_STRIDE = 8 + 40 * 2
 BAR_SPAN = 26
 FILM_FRAMES = 1_000
 KEYFRAMES = [0, 90, 180, 270]
-
-
-@pytest.fixture(scope="session")
-def timeline(tmp_path_factory):
-    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    if compiler is None:
-        pytest.skip("no host C compiler")
-    library = tmp_path_factory.mktemp("timeline") / "libtimeline.so"
-    flags = ["-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC"]
-    subprocess.run([compiler, *flags, str(SOURCE), "-o", str(library)], check=True)
-    loaded = ctypes.CDLL(str(library))
-    loaded.timeline_clamp_frame.restype = ctypes.c_uint32
-    loaded.timeline_keyframe_at_or_before.restype = ctypes.c_uint32
-    loaded.timeline_subtitle_at.restype = ctypes.c_uint16
-    loaded.timeline_seconds_to_frames.restype = ctypes.c_uint32
-    loaded.timeline_frame_to_seconds.restype = ctypes.c_uint32
-    loaded.timeline_audio_page.restype = ctypes.c_uint16
-    loaded.timeline_bar_fill.restype = ctypes.c_uint16
-    return loaded
-
-
-def keyframe_table(frames):
-    array = (ctypes.c_uint32 * len(frames))(*frames)
-    return array, len(frames)
 
 
 def cue_table(cues):

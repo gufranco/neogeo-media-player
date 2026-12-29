@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neogeomedia import bake
+from neogeomedia import adpcmb, bake, restarts, soundtrack
 from tests.bakehelp import generated, small_request, tone_clip
 
 pytestmark = pytest.mark.ffmpeg
@@ -137,6 +137,23 @@ class TestAudio:
 
         # Assert
         assert (outcome.build_dir / "baked" / "v2.bin").is_file()
+
+    def test_the_sound_starts_clean_on_every_seek_landing(self, tone, tmp_path):
+        # Arrange
+        request = small_request(
+            tone, tmp_path / "build", duration=0.8, keyframe_interval=16, seek_every=0.27
+        )
+
+        # Act
+        outcome = bake.run(request)
+
+        # Assert
+        rom = (outcome.build_dir / "baked" / "v2.bin").read_bytes()
+        pages = soundtrack.audio_pages_per_frame(adpcmb.delta_n_for(adpcmb.BASE_RATE_HZ))
+        through = adpcmb.decode(rom[: 64 * 256], sample_count=64 * 512).astype(int)
+        for page in (restarts.page_at(frame, pages) for frame in (16, 32)):
+            landed = adpcmb.decode(rom[page * 256 : 64 * 256], sample_count=64 * 512)
+            assert int(abs(landed - through[page * 512 :]).max()) <= 32
 
     def test_the_audio_parameters_are_emitted_for_the_z80(self, tone, tmp_path):
         # Arrange

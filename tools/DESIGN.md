@@ -22,11 +22,9 @@ then scaled by `[57, 57, 57, 57, 77, 102, 128, 153] / 64` and clamped to
 the range 127 to 24576. The predictor starts at zero with the smallest
 step. The high nibble of a byte is played first.
 
-The encoder is closed-loop: it runs the decoder's own state machine and
-picks, for each sample, the nibble whose resulting predictor lands
-nearest the target. Choosing greedily against the real decoder state is
-what keeps quantization error from accumulating, and it means the
-encoder cannot drift away from what the chip will produce.
+The nibbles come from [`neogeomedia/voicesearch.py`](neogeomedia/voicesearch.py),
+which runs the decoder's own state machine, so the encoder cannot drift away
+from what the chip will produce.
 
 ADPCM-B addresses are in 256-byte pages, so the payload is padded to a
 page boundary and the start and end registers hold page numbers. Padding
@@ -1732,6 +1730,54 @@ against the held copy would score a cheat as free.
 Write the chosen tiles into the model and list what must be sent.
 
 
+### [`neogeomedia/voicesearch.py`](neogeomedia/voicesearch.py)
+
+Pick the nibbles of a soundtrack by looking ahead.
+
+Taking the nearest nibble for each sample is short-sighted: the nibble also
+sets the next step, so a close choice now can leave the step too small for
+the attack that follows. The search keeps the 32 best paths at every sample
+and commits to one only at the end. Against the nearest-nibble choice, over
+six seconds of four regression films, the mean segmental signal to noise
+rose by 1.3 dB at 5,600 Hz, 1.8 dB at 18,500 Hz and 1.0 dB at 55,555 Hz.
+Doubling the paths to 64 adds 0.15 dB or less and takes half as long again.
+
+#### Restarts
+
+The chip clears its predictor and its step whenever playback starts, so a
+stream that ignores this comes back from a seek at the wrong level, or with
+the wrong step, until the predictor next hits a rail. Measured one second
+after a start, the level was up to 8,042 of 32,768 out. The sound is therefore
+cut into pieces, and each piece ends in the state the chip starts from:
+
+- The step is held under a falling ceiling over the last 46 samples at most,
+  since the step falls by at most 57/64 a sample, so it always reaches 127.
+- The target fades to zero over 32 samples and rests there for the last six.
+  Fading over 40, 46 or 56 samples measured no better.
+- A nibble that would pass 32,700 is refused. Nothing clips, so a piece
+  started a little off zero stays off by that same small amount.
+- The end path of each piece is the one that brings the running offset
+  nearest zero, so many restarts never add up to a drift.
+
+Playing from any restart matched playing through to within 34 steps of
+32,768 over two minutes of a film at 55,555 Hz.
+
+The pieces are independent, so 32 of them are searched side by side. Costs
+are integers and carry their path's index in the low bits, so equal costs
+always order the same way on every processor.
+
+### [`neogeomedia/restarts.py`](neogeomedia/restarts.py)
+
+Choose the voice-ROM pages where the sound can start clean.
+
+The player starts sound in two ways. A seek lands on the keyframe at or
+before a seek point, so the page of every such keyframe is a restart.
+`landings` and `page_at` do the same sums as `timeline.c`, and the tests hold
+them equal to it. A resume, or sound turned back on, starts from whatever
+page the film has reached, so no gap between restarts is longer than a
+second. Each one goes on the quietest page between half a second and a second
+after the last, where the short fade is hardest to hear.
+
 ### [`neogeomedia/soundtrack.py`](neogeomedia/soundtrack.py)
 
 Turn the source soundtrack into the voice ROM and its register values.
@@ -1748,7 +1794,12 @@ yardstick that measurement reads.
 
 #### `decode_audio`
 
-Decode the source soundtrack to mono 16-bit at the target rate.
+Decode the source soundtrack to mono 16-bit at the rate the chip will play.
+
+The read goes through the core's `fmvcore.sound`, at the exact fraction the
+rate register gives. Asking for the nearest whole rate ended a 172-minute
+film's sound three seconds early. The core also keeps a sound track that
+starts after the picture on time.
 
 A source with no audio track is a normal input, not a failure, so
 this reports an empty signal and the bake simply omits the voice ROM.
@@ -2598,6 +2649,18 @@ Every path that could be tempted to make a source fit by cutting it
 has to do something else instead: refuse and say how much would have
 to go, or give up a different budget.
 
+
+### [`tests/test_restarts.py`](tests/test_restarts.py)
+
+Hold the baker's restart pages equal to what the player does. The seek
+landings and the page of a frame are compared with the compiled `timeline.c`,
+not with a second copy of the sums.
+
+### [`tests/test_voicesearch.py`](tests/test_voicesearch.py)
+
+The decoder here is written out from the chip's rules, so the search is
+judged by an independent player: starting at any restart has to sound as
+playing through does.
 
 ### [`tests/test_timeline.py`](tests/test_timeline.py)
 

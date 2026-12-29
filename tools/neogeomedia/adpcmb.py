@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final
@@ -8,9 +9,8 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 
-STEP_SCALE: Final = (57, 57, 57, 57, 77, 102, 128, 153)
-STEP_MIN: Final = 127
-STEP_MAX: Final = 24576
+from neogeomedia import voicesearch
+
 SAMPLE_MIN: Final = -32768
 SAMPLE_MAX: Final = 32767
 
@@ -67,37 +67,9 @@ def rate_for(delta_n: int) -> float:
     return float(exact_rate(delta_n))
 
 
-def _best_nibble(target: int, accumulator: int, step: int) -> tuple[int, int]:
-    best_nibble = 0
-    best_error = None
-    best_accumulator = accumulator
-    for candidate in range(NIBBLE_VALUES):
-        delta = (2 * (candidate & MAGNITUDE_MASK) + 1) * step // DELTA_DIVISOR
-        if candidate & SIGN_BIT:
-            delta = -delta
-        landed = min(SAMPLE_MAX, max(SAMPLE_MIN, accumulator + delta))
-        error = abs(landed - target)
-        if best_error is None or error < best_error:
-            best_error = error
-            best_nibble = candidate
-            best_accumulator = landed
-    return best_nibble, best_accumulator
-
-
 def _next_step(step: int, nibble: int) -> int:
-    scaled = (step * STEP_SCALE[nibble & MAGNITUDE_MASK]) // STEP_DIVISOR
-    return STEP_MIN if scaled < STEP_MIN else (STEP_MAX if scaled > STEP_MAX else scaled)
-
-
-def _nibbles(targets: list[int]) -> list[int]:
-    accumulator = 0
-    step = STEP_MIN
-    nibbles: list[int] = []
-    for target in targets:
-        nibble, accumulator = _best_nibble(target, accumulator, step)
-        step = _next_step(step, nibble)
-        nibbles.append(nibble)
-    return nibbles
+    scaled = (step * voicesearch.STEP_SCALE[nibble & MAGNITUDE_MASK]) // STEP_DIVISOR
+    return min(voicesearch.STEP_MAX, max(voicesearch.STEP_MIN, scaled))
 
 
 def _pack(nibbles: list[int]) -> bytes:
@@ -111,16 +83,19 @@ def _pack(nibbles: list[int]) -> bytes:
     return payload + bytes([SILENT_BYTE]) * (PAGE_BYTES - remainder)
 
 
-def encode(samples: npt.NDArray[np.integer], *, rate_hz: float = 22050.0) -> EncodedAudio:
+def encode(
+    samples: npt.NDArray[np.integer], *, rate_hz: float = 22050.0, restarts: Sequence[int] = ()
+) -> EncodedAudio:
     if samples.ndim != 1:
         msg = f"audio must be mono, got shape {samples.shape}"
         raise ValueError(msg)
     if samples.size == 0:
         msg = "cannot encode an empty signal"
         raise ValueError(msg)
-    targets = np.clip(samples.astype(np.int32), SAMPLE_MIN, SAMPLE_MAX).tolist()
+    targets = np.clip(samples.astype(np.int64), SAMPLE_MIN, SAMPLE_MAX)
+    nibbles = voicesearch.nibbles(targets, restarts=restarts).tolist()
     return EncodedAudio(
-        payload=_pack(_nibbles(targets)), sample_count=samples.size, delta_n=delta_n_for(rate_hz)
+        payload=_pack(nibbles), sample_count=samples.size, delta_n=delta_n_for(rate_hz)
     )
 
 
@@ -134,7 +109,7 @@ def _unpack(payload: bytes) -> list[int]:
 
 def _decode_nibbles(nibbles: list[int]) -> list[int]:
     accumulator = 0
-    step = STEP_MIN
+    step = voicesearch.STEP_MIN
     out: list[int] = []
     for nibble in nibbles:
         delta = (2 * (nibble & MAGNITUDE_MASK) + 1) * step // DELTA_DIVISOR

@@ -1,3 +1,17 @@
+# [3.4.0](https://github.com/gufranco/neogeo-media-player/compare/v3.3.3...v3.4.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **bake:** end a bake where the film ends ([4b8338a](https://github.com/gufranco/neogeo-media-player/commit/4b8338a3fa435cb93ade0b8836f5b4c1c407e714))
+* **picture:** redraw fades, pace only on request ([606acb0](https://github.com/gufranco/neogeo-media-player/commit/606acb0b872793dcb809978f97f760302cdfc84e))
+
+
+### Features
+
+* **picture:** draw tiles by how they look ([51b8a49](https://github.com/gufranco/neogeo-media-player/commit/51b8a4926707de2bdbb81d7f617a5f296f563572))
+* **sound:** look ahead and seek without a jump ([f151171](https://github.com/gufranco/neogeo-media-player/commit/f151171b5de81c87219ef28f2a1417809284c0ec))
+
 ## [3.3.3](https://github.com/gufranco/neogeo-media-player/compare/v3.3.2...v3.3.3) (2026-12-17)
 
 

@@ -3,9 +3,9 @@
 
 #include <stdint.h>
 
-#define FMV_VERSION "3.3.3"
+#define FMV_VERSION "3.4.0"
 #define FMV_VERSION_MAJOR 3
-#define FMV_VERSION_MINOR 3
+#define FMV_VERSION_MINOR 4
 
 #define FMV_QUOTE_(text) #text
 #define FMV_QUOTE(text)  FMV_QUOTE_(text)

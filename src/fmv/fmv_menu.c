@@ -1,7 +1,7 @@
-#include "menu.h"
+#include "fmv_menu.h"
 
+#include "fmv_text.h"
 #include "hw.h"
-#include "movie_data.h"
 #include "timeline.h"
 
 #define MENU_LAST_ROW   29
@@ -25,21 +25,6 @@
 #define MENU_ELAPSED_COL (MENU_SLASH_COL - 1 - MENU_CLOCK_CELLS)
 #define MENU_MUTE_COL    (MENU_SPEED_COL + 3)
 #define MENU_MUTE_TEXT   "MUTE"
-
-static uint16_t fix_word(uint16_t tile)
-{
-    return (uint16_t)((FIX_PALETTE << 12) | (tile & 0x0FFF));
-}
-
-static void fix_poke(uint16_t col, uint16_t row, uint16_t tile)
-{
-    vram_poke((uint16_t)(VRAM_FIX + col * 32 + row), fix_word(tile));
-}
-
-static uint32_t frame_to_seconds(uint32_t frame)
-{
-    return timeline_frame_to_seconds(frame, MOVIE_FPS_NUM, MOVIE_FPS_DEN);
-}
 
 static void draw_digit(uint16_t col, uint16_t row, uint8_t digit)
 {
@@ -102,30 +87,15 @@ static uint16_t state_glyph(transport_state state)
         return FIX_TILE_FORWARD;
     case TRANSPORT_REWIND:
         return FIX_TILE_REWIND;
-    case TRANSPORT_STOP:
     case TRANSPORT_PLAY:
     default:
         return FIX_TILE_PLAY;
     }
 }
 
-void menu_init(void)
+void fmv_menu_hide(void)
 {
-    const uint16_t *source = (const uint16_t *)movie_fix_palette;
-    volatile uint16_t *target = PALRAM + FIX_PALETTE * PALETTE_WORDS;
-
-    for (uint16_t i = 0; i < PALETTE_WORDS; i++) {
-        target[i] = source[i];
-    }
-}
-
-void menu_hide(void)
-{
-    for (uint16_t col = 0; col < MENU_COLS; col++) {
-        for (uint16_t row = 0; row < MENU_ROWS; row++) {
-            fix_poke(col, (uint16_t)(MENU_TOP_ROW + row), FIX_TILE_BLANK);
-        }
-    }
+    fix_clear_rows(MENU_TOP_ROW, MENU_ROWS);
 }
 
 static void draw_seek_bar(uint32_t frame, uint32_t total)
@@ -152,42 +122,45 @@ static void draw_seek_bar(uint32_t frame, uint32_t total)
     }
 }
 
-void menu_draw(transport_state state, uint16_t speed, uint8_t sound_on, uint32_t frame,
-               uint32_t total)
+static void draw_panel(void)
 {
-    uint16_t col;
-    uint16_t row;
-
-    for (col = 0; col < MENU_COLS; col++) {
+    for (uint16_t col = 0; col < MENU_COLS; col++) {
         fix_poke(col, MENU_EDGE_ROW, FIX_TILE_PANEL_TOP);
-        for (row = 1; row < MENU_ROWS; row++) {
+        for (uint16_t row = 1; row < MENU_ROWS; row++) {
             fix_poke(col, (uint16_t)(MENU_TOP_ROW + row), FIX_TILE_PANEL);
         }
     }
+}
 
-    draw_seek_bar(frame, total);
-
-    fix_poke(MENU_ICON_COL, MENU_TEXT_ROW, state_glyph(state));
-    if (speed > 1u) {
-        fix_poke(MENU_SPEED_COL, MENU_TEXT_ROW,
-                 (uint16_t)(FIX_TILE_DIGIT0 + (speed / 10u) % 10u));
-        fix_poke((uint16_t)(MENU_SPEED_COL + 1), MENU_TEXT_ROW,
-                 (uint16_t)(FIX_TILE_DIGIT0 + speed % 10u));
+static void draw_state(const menu_view *view)
+{
+    fix_poke(MENU_ICON_COL, MENU_TEXT_ROW, state_glyph(view->state));
+    if (view->speed > 1u) {
+        draw_digit(MENU_SPEED_COL, MENU_TEXT_ROW, (uint8_t)((view->speed / 10u) % 10u));
+        draw_digit(MENU_SPEED_COL + 1, MENU_TEXT_ROW, (uint8_t)(view->speed % 10u));
     }
-
-    if (!sound_on) {
+    if (!view->sound_on) {
         draw_text(MENU_MUTE_COL, MENU_TEXT_ROW, MENU_MUTE_TEXT);
     }
+}
 
-    draw_clock(MENU_ELAPSED_COL, MENU_TEXT_ROW, frame_to_seconds(frame));
+void fmv_menu_draw(const fmv_movie *movie, const menu_view *view)
+{
+    draw_panel();
+    draw_seek_bar(view->frame, movie->frames);
+    draw_state(view);
+    draw_clock(MENU_ELAPSED_COL, MENU_TEXT_ROW,
+               timeline_frame_to_seconds(view->frame, movie->fps_num, movie->fps_den));
     fix_poke(MENU_SLASH_COL, MENU_TEXT_ROW, FIX_TILE_SLASH);
     draw_clock(MENU_TOTAL_COL, MENU_TEXT_ROW,
-               timeline_frame_to_nearest_second(total, MOVIE_FPS_NUM, MOVIE_FPS_DEN));
+               timeline_frame_to_nearest_second(movie->frames, movie->fps_num, movie->fps_den));
 }
 
 #define DEBUG_TOP_ROW   2
 #define DEBUG_ROWS      9
 #define DEBUG_LEFT      1
+#define DEBUG_RIGHT     20
+#define DEBUG_FILM_ROWS 5
 
 static uint16_t draw_number(uint16_t col, uint16_t row, uint32_t value, uint16_t digits)
 {
@@ -208,88 +181,76 @@ static void draw_field(uint16_t col, uint16_t row, const char *label, uint32_t v
     draw_number((uint16_t)(cursor + 1), row, value, digits);
 }
 
-void menu_debug_hide(void)
+void fmv_menu_debug_hide(void)
 {
-    for (uint16_t col = 0; col < MENU_COLS; col++) {
-        for (uint16_t row = 0; row < DEBUG_ROWS; row++) {
-            fix_poke(col, (uint16_t)(DEBUG_TOP_ROW + row), FIX_TILE_BLANK);
-        }
+    fix_clear_rows(DEBUG_TOP_ROW, DEBUG_ROWS);
+}
+
+static void draw_film_row(const fmv_movie *movie, uint16_t slot, uint16_t row)
+{
+    const fmv_facts *facts = movie->facts;
+
+    switch (slot) {
+    case 0:
+        draw_field(DEBUG_LEFT, row, "WIDTH", facts->image_width, 3);
+        draw_field(DEBUG_RIGHT, row, "HIGH", facts->image_height, 3);
+        break;
+    case 1:
+        draw_field(DEBUG_LEFT, row, "FPS", movie->fps_num / movie->fps_den, 2);
+        draw_field(DEBUG_RIGHT, row, "HOLD", facts->frame_hold, 1);
+        break;
+    case 2:
+        draw_text(DEBUG_LEFT, row, "TIER");
+        draw_text((uint16_t)(DEBUG_LEFT + 5), row, facts->quality);
+        draw_field(DEBUG_RIGHT, row, "CHROMA", facts->chroma_percent, 3);
+        break;
+    case 3:
+        draw_field(DEBUG_LEFT, row, "EPOCHS", movie->epoch_count, 4);
+        draw_field(DEBUG_RIGHT, row, "CROM", facts->crom_percent, 3);
+        break;
+    default:
+        draw_field(DEBUG_LEFT, row, "AUDIO HZ", facts->audio_hz, 5);
+        draw_field(DEBUG_RIGHT, row, "TILES", facts->tiles / 1000u, 4);
+        break;
     }
 }
 
-void menu_debug_row(const debug_stats *stats, uint16_t slot)
+static void draw_live_row(const fmv_movie *movie, const debug_stats *stats, uint16_t slot,
+                          uint16_t row)
 {
-    uint16_t row = DEBUG_TOP_ROW;
+    switch (slot) {
+    case 5:
+        draw_field(DEBUG_LEFT, row, "FRAME", stats->frame, 6);
+        draw_field(DEBUG_RIGHT, row, "OF", movie->frames, 6);
+        break;
+    case 6:
+        draw_field(DEBUG_LEFT, row, "EPOCH", stats->epoch, 4);
+        draw_field(DEBUG_RIGHT, row, "BANK", stats->bank, 1);
+        break;
+    case 7:
+        draw_field(DEBUG_LEFT, row, "UPDATE", stats->updates, 3);
+        draw_field(DEBUG_RIGHT, row, "PEAK", stats->peak_updates, 3);
+        break;
+    default:
+        draw_field(DEBUG_LEFT, row, "APAGE", stats->audio_page, 5);
+        draw_field(DEBUG_RIGHT, row, "OVERRUN", stats->overruns, 5);
+        break;
+    }
+}
+
+void fmv_menu_debug_row(const fmv_movie *movie, const debug_stats *stats, uint16_t slot)
+{
+    uint16_t row = (uint16_t)(DEBUG_TOP_ROW + slot);
 
     if (slot >= DEBUG_ROWS) {
         return;
     }
     for (uint16_t col = 0; col < MENU_COLS; col++) {
-        fix_poke(col, (uint16_t)(DEBUG_TOP_ROW + slot), FIX_TILE_PANEL);
+        fix_poke(col, row, FIX_TILE_PANEL);
     }
-    row = (uint16_t)(DEBUG_TOP_ROW + slot);
-    switch (slot) {
-    case 0:
-        draw_field(DEBUG_LEFT, row, "WIDTH", MOVIE_IMAGE_WIDTH, 3);
-        draw_field(20, row, "HIGH", MOVIE_IMAGE_HEIGHT, 3);
-        break;
-    case 1:
-        draw_field(DEBUG_LEFT, row, "FPS", MOVIE_FPS_NUM / MOVIE_FPS_DEN, 2);
-        draw_field(20, row, "HOLD", MOVIE_FRAME_HOLD, 1);
-        break;
-    case 2:
-        draw_text(DEBUG_LEFT, row, "TIER");
-        draw_text((uint16_t)(DEBUG_LEFT + 5), row, MOVIE_TIER_NAME);
-        draw_field(20, row, "CHROMA", MOVIE_CHROMA_PERCENT, 3);
-        break;
-    case 3:
-        draw_field(DEBUG_LEFT, row, "EPOCHS", MOVIE_EPOCH_COUNT, 4);
-        draw_field(20, row, "CROM", MOVIE_CROM_PERCENT, 3);
-        break;
-    case 4:
-        draw_field(DEBUG_LEFT, row, "AUDIO HZ", MOVIE_AUDIO_HZ, 5);
-        draw_field(20, row, "TILES", MOVIE_TILE_COUNT / 1000u, 4);
-        break;
-    case 5:
-        draw_field(DEBUG_LEFT, row, "FRAME", stats->frame, 6);
-        draw_field(20, row, "OF", stats->total, 6);
-        break;
-    case 6:
-        draw_field(DEBUG_LEFT, row, "EPOCH", stats->epoch, 4);
-        draw_field(20, row, "BANK", stats->bank, 1);
-        break;
-    case 7:
-        draw_field(DEBUG_LEFT, row, "UPDATE", stats->updates, 3);
-        draw_field(20, row, "PEAK", stats->peak_updates, 3);
-        break;
-    default:
-        draw_field(DEBUG_LEFT, row, "APAGE", stats->audio_page, 5);
-        draw_field(20, row, "OVERRUN", stats->overruns, 5);
-        break;
+    if (slot < DEBUG_FILM_ROWS) {
+        draw_film_row(movie, slot, row);
+    } else {
+        draw_live_row(movie, stats, slot, row);
     }
 }
-
-#define SUBTITLE_TOP_ROW  (MENU_TOP_ROW - 3)
-
-void menu_subtitle_show(const unsigned char *rows)
-{
-    for (uint16_t line = 0; line < MOVIE_SUBTITLE_LINES; line++) {
-        const unsigned char *cells = rows + line * MOVIE_SUBTITLE_COLUMNS;
-
-        for (uint16_t col = 0; col < MENU_COLS; col++) {
-            uint16_t tile = col < MOVIE_SUBTITLE_COLUMNS ? cells[col] : FIX_TILE_BLANK;
-
-            fix_poke(col, (uint16_t)(SUBTITLE_TOP_ROW + line), tile);
-        }
-    }
-}
-
-void menu_subtitle_hide(void)
-{
-    for (uint16_t line = 0; line < MOVIE_SUBTITLE_LINES; line++) {
-        for (uint16_t col = 0; col < MENU_COLS; col++) {
-            fix_poke(col, (uint16_t)(SUBTITLE_TOP_ROW + line), FIX_TILE_BLANK);
-        }
-    }
-}
-

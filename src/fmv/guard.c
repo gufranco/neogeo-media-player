@@ -16,9 +16,15 @@ static int sprites_fit(uint16_t first, uint16_t cols)
     return cols != 0u && (uint32_t)first + cols <= FMV_SPRITE_COUNT;
 }
 
+uint16_t fmv_resident_epochs(uint16_t epoch_count)
+{
+    return epoch_count > 1u ? 2u : 1u;
+}
+
 int fmv_layout_fits(const fmv_layout *layout)
 {
-    uint32_t banks = (uint32_t)layout->palette_base + 2u * (uint32_t)layout->epoch_palettes;
+    uint32_t banks = (uint32_t)layout->palette_base
+                     + (uint32_t)fmv_resident_epochs(layout->epoch_count) * layout->epoch_palettes;
 
     if (!sprites_fit(layout->first_sprite, layout->grid_cols)
         || !sprites_fit(layout->caller_first_sprite, layout->grid_cols)) {

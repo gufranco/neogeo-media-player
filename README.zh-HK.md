@@ -32,7 +32,7 @@
 
 ```bash
 uv --project tools run python -m neogeomedia.cartridge ~/Movies/my-film.mkv
-# build/neogeomedia.neo
+# build/my-film.neo
 ```
 
 ---
@@ -118,7 +118,7 @@ Neo Geo 沒有影片解碼器、沒有影格緩衝區，也沒有縮放器。它
 | 畫面 | 320x224，整個光柵。其他比例的來源會被裁切以填滿畫面 |
 | 68000 播放器 | 可用。建置關卡會反組譯它，只要有一對 VRAM 寫入低於文件訂明的最小值便會失敗 |
 | 聲音 | YM2610 上的 ADPCM-B，最高 55,555 Hz。`--silent` 會略去聲音 |
-| 字幕 | 以 `--subtitles` 指定的 SubRip `.srt`，或與來源同名並放在旁邊的那個，繪製在 fix 層上，最多兩行、每行 40 欄。下鍵可以關閉及開啟 |
+| 字幕 | 以 `--subtitles` 指定的 SubRip `.srt`，或與來源同名並放在旁邊的那個，以帶黑邊的白字繪製在 fix 層上，最多兩行、每行 38 欄。更長的字幕會分段顯示，絕不截斷。下鍵可以關閉及開啟 |
 | 操控 | [運行](#運行)中的播放控制：播放、暫停、快進、倒帶、跳轉、靜音、字幕、停止及診斷，按下任何按鍵後選單會顯示三秒 |
 | 場頻 | 在任何主機板上都是 59.185 Hz，所以卡帶在任何地區都以相同速度播放 |
 | 回歸測試集 | 六段不同類型的片段在每次測試時烘焙 |
@@ -139,18 +139,19 @@ Neo Geo 沒有影片解碼器、沒有影格緩衝區，也沒有縮放器。它
 | 隨影片變化重新擬合調色盤 | 是，按場景 | 是，按幀，仍然適用時會保留 | 是，按幀從 4096 種顏色中擬合 |
 | 無需額外硬件的聲音 | 是，在 YM2610 上使用 ADPCM-B | 是，經 PSG 的三個音調音量播放 7.8 kHz 取樣 | 是，經 PSG 的三個音調音量播放 7.8 kHz 取樣，單聲道 |
 | 把聲音的空間讓給畫面的無聲建置 | 是，`--silent`。聲音有獨立的 ROM，所以省略聲音不會為畫面騰出空間 | 是，`--silent` | 是，`--silent` |
-| 來自 SubRip 檔案的字幕 | 是 | 是，燒錄進畫面，因此無法關閉 | 是，燒錄進畫面，因此無法關閉 |
-| 播放及暫停 | 是 | 是。主機上的暫停鍵，Game Gear 上的 Start 鍵 | 是，Start 鍵 |
-| 快進及倒帶 | 是，快進速度為 2x、5x 及 10x | 不可能：單是傳輸一幀，已用去每場 59,736 個 T 狀態中最多 54,000 個，重播無法傳輸兩幀；改用左右鍵在跳轉點之間跳轉 | 不可能，原因與 Master System 相同：單是傳輸一幀，已用去每場 59,736 個 T 狀態中最多 54,000 個 |
+| 來自 SubRip 檔案的字幕 | 是，白色文字加上黑色描邊。兩行放不下的字幕會分段依次顯示，絕不截斷 | 是，同樣的文字燒錄進畫面，因此無法關閉。兩行放不下的字幕會分段依次顯示，絕不截斷 | 是，同樣的文字燒錄進畫面，因此無法關閉。兩行放不下的字幕會分段依次顯示，絕不截斷 |
+| 播放及暫停 | 是，A 鍵。暫停時其他按鍵都可以使用，跳轉後繼續播放 | 是，主機上的暫停鍵。暫停時其他按鍵都可以使用，跳轉後繼續播放 | 是，Start 鍵。暫停時其他按鍵都可以使用，跳轉後繼續播放 |
+| 快進及倒帶 | 是，快進速度為 2x、5x 及 10x | 按住左右鍵，由一個跳轉點移到下一個跳轉點。無法加快顯示每一幀：單是傳輸一幀，已用去每場 59,736 個 T 狀態中最多 54,000 個，重播無法傳輸兩幀 | 按住左右鍵，由一個跳轉點移到下一個跳轉點。無法加快顯示每一幀，原因與 Master System 相同 |
 | 跳轉 | 是，C 及 D 鍵在相隔 10 秒的位置之間跳轉，可用 `--seek-every` 更改 | 是，左右鍵在相隔 10 秒的位置之間跳轉，可用 `--seek-every` 更改 | 是，左右鍵在相隔 10 秒的位置之間跳轉，可用 `--seek-every` 更改 |
-| 顯示已播放時間及總時間的位置列 | 是，按下任何按鍵後顯示三秒 | 是，使用 `--menu` 時，按下任何按鍵後顯示三秒，暫停時亦會顯示。預設關閉，因為它佔用影片 32 種顏色中的 4 種 | 是，使用 `--menu` 時，按下任何按鍵後顯示三秒，暫停時亦會顯示。預設關閉，因為它佔用影片 32 種顏色中的 4 種 |
-| 重新開始及停止 | 是 | 是 | 是 |
+| 顯示已播放時間及總時間的位置列 | 是，不論是否暫停，按下任何按鍵後顯示三秒 | 是，使用 `--menu` 時，不論是否暫停，按下任何按鍵後顯示三秒。預設關閉，因為它佔用影片 32 種顏色中的 4 種 | 是，使用 `--menu` 時，不論是否暫停，按下任何按鍵後顯示三秒。預設關閉，因為它佔用影片 32 種顏色中的 4 種 |
+| 重新開始及停止 | 是。播放時按 B 鍵會從頭開始，按 Start 鍵停止 | 是。播放時按 1 鍵會從頭開始，按 2 鍵停止 | 是。播放時按 1 鍵會從頭開始，按 2 鍵停止 |
 | 聲音開關 | 是 | 是，上鍵 | 是，上鍵 |
 | 影片播放完畢後循環播放 | 是 | 是 | 是 |
 | 診斷資訊疊加層 | 是，Select 鍵 | 是，使用 `--menu` 時按下鍵 | 是，使用 `--menu` 時按下鍵 |
 | 串流損毀時的錯誤畫面 | 是 | 是 | 是 |
-| 在你自己的遊戲中播放影片 | 是，`--bundle` 會產生可直接嵌入的程式庫 | 是，`--bundle` 會產生可直接嵌入的程式庫，`examples/cutscene` 用它建置一個遊戲 | 是，`--bundle` 配合 `--target gg` 會產生 Game Gear 用的程式庫 |
-| 預覽主機將會繪製的畫面 | 是，影片，或四幀畫面並列於其來源旁 | 是，影片，或四幀畫面並列於其來源旁 | 是，影片，或四幀畫面並列於其來源旁 |
+| 在你自己的遊戲中播放影片 | 是，`--bundle` 會產生可直接嵌入的程式庫，包含影片的字幕，選單可自選加入。`examples/cutscene` 用它建置一個遊戲 | 是，`--bundle` 會產生可直接嵌入的程式庫，包含影片的字幕，選單可自選加入。`examples/cutscene` 用它建置一個遊戲 | 是，`--bundle` 配合 `--target gg` 會產生內容相同的 Game Gear 程式庫 |
+| 預覽主機將會繪製的畫面 | 是，帶有主機實際播放聲音的影片，或四幀畫面並列於其來源旁 | 是，帶有主機實際播放聲音的影片，或四幀畫面並列於其來源旁 | 是，帶有主機實際播放聲音的影片，或四幀畫面並列於其來源旁 |
+| 烘焙前的估算，以及尋找最合適的片段 | 是，`neogeomedia.plan` 及 `neogeomedia.scout` | 是，`smsggmedia.plan` 及 `smsggmedia.scout` | 是，`smsggmedia.plan` 及 `smsggmedia.scout` |
 | 每次建置都檢查寫入時序 | 是 | 是 | 是 |
 | 每次測試都會烘焙的回歸影片集 | 是，六段影片 | 是，六段影片 | 是，同樣六段影片烘焙到 Game Gear 的顯示範圍 |
 | 在原裝硬件上運行 | 是，AES 及 MVS | 是，Master System 及 Game Gear | 已計劃：Master System 卡帶已在 Game Gear 上運行，原生卡帶尚未運行 |
@@ -276,60 +277,74 @@ uv --project tools run python -m neogeomedia.cartridge ~/Movies/my-film.mkv
 
 | 路徑 | 內容 |
 |:-----|:-----------|
-| `build/neogeomedia.neo` | 卡帶。NeoSD 或模擬器載入的就是這個檔案 |
-| `build/neogeomedia.zip` | 相同的 ROM，以 MAME 軟件清單封存檔形式提供 |
+| `build/my-film.neo` | 與影片同名的卡帶。NeoSD 或模擬器載入的就是這個檔案 |
+| `build/my-film.zip` | 相同的 ROM，以 MAME 軟件清單封存檔形式提供 |
 | `build/mame-hash/neogeo.xml` | MAME 尋找該封存檔所需的軟件清單項目 |
 | `build/baked/` | 中間 ROM 映像，保留下來以便無需重新烘焙即可重建 ROM |
 | `build/report.json` | 烘焙的各項數據，影片被拒絕時也會寫出 |
-| `build/preview.mp4` | 只在指定了 `--preview` 時產生 |
 
 #### 常用旗標
 
 | 旗標 | 用途 |
 |:-----|:----|
+| `--start 90 --duration 300` | 從 1:30 開始取五分鐘，而不是整個檔案。起點超過影片結尾會被拒絕；時長超過結尾則烘焙到結尾並作出提示 |
 | `--subtitles PATH` | SubRip `.srt` 檔。預設為來源旁邊的同名檔案 |
-| `--quality search` | 預設值。由 `q01` 向下烘焙直至放得進，並記住結果 |
-| `--quality q17` | 指定一個級別，略過測量 |
-| `--denoise 1` | 降噪強度。預設的搜尋會在影片上量度它，指定級別時用 `auto` 亦會量度 |
-| `--start 90 --duration 300` | 從 1:30 開始取五分鐘，而不是整個檔案 |
-| `--preview out.mp4` | 另外渲染卡帶將顯示的畫面，供肉眼檢查：放大六倍而每個像素保持清晰，任何手機及電腦都能播放。`.mkv` 以遊戲機解像度無損輸出，使用 `.png` 時改為儲存四幀，並與來源畫面並排 |
-| `--silent` | 不加入聲音。聲音有自己的 ROM，所以畫面不會多出空間 |
 | `--seek-every 10` | C 和 D 跳轉的定位點之間相隔的秒數。最少一格 |
+| `--quality search` | 預設值。由 `q01` 向下烘焙直至放得進，並記住結果 |
+| `--quality q17` | 指定一個級別，略過搜尋 |
+| `--fps 15` | 每秒畫面數。預設 `auto`，由質素級別決定 |
+| `--rows 10 --columns 16` | 較小的畫面，以 16 像素的格計，在黑底上置中。預設 14 行 20 欄，即整個畫面 |
 | `--dither 0.5` | 網點強度，範圍 0 到 1。預設 1，即全強度；0 令每個像素都用最接近的顏色，烘焙最快 |
-| `--bundle DIR` | 寫入一份可直接放入專案的播放器程式庫和本影片副本的資料夾 |
-| `--bake-only` | 在建置 ROM 前停止 |
+| `--denoise 1` | 降噪強度。預設 `auto`，在影片上量度，指定級別時亦一樣 |
+| `--silent` | 不加入聲音。聲音有自己的 ROM，所以畫面不會多出空間 |
+| `--condition on` | 移除音軌的直流偏移，並進行壓縮、正規化和軟削波。預設 `off`，因為 ADPCM-B 能保留影片原有的動態。Sega 的播放器預設開啟，因為其聲音晶片只有 16 級音量 |
+| `--max-banks 64` | 影片可佔用的字元 ROM 容量，以 MiB 計。預設 128，即全部 |
+| `--base-bank 32` | 影片在 256 個調色盤 bank 中使用的第一個。預設 16 |
+| `--output PATH` | 要寫出的卡帶。預設是建置資料夾中與影片同名的 `.neo` |
 | `--build-dir DIR` | 把所有輸出放到 `build/` 以外的位置 |
+| `--bake-only` | 在建置 ROM 前停止 |
+| `--bundle DIR` | 寫入一份可直接放入專案的播放器程式庫和本影片副本的資料夾 |
+| `--preview out.mp4` | 另外渲染卡帶將顯示的畫面並附上聲音，供肉眼檢查：放大六倍而每個像素保持清晰，任何手機及電腦都能播放。`.mkv` 以遊戲機解像度無損輸出，使用 `.png` 時改為儲存四幀，並與來源畫面並排 |
+| `--report PATH` | 烘焙數據以 JSON 寫到哪裏。預設是建置資料夾中的 `report.json` |
+| `--cache PATH` | 量度所得的成本儲存在哪裏。預設是 [`neogeomedia-tiers.json`](neogeomedia-tiers.json) |
+
+指令結束時會印出一段簡短的摘要：烘焙的區間、畫面、設定、聲音、佔用的空間和寫出的檔案。如果它裁走了黑邊、做了去交錯、自動採用了字幕檔，或把兩行放不下的字幕拆成連續幾條，亦會說明。
+
+要從長影片中選出最適合卡帶的部分，可用 `python -m neogeomedia.scout ~/Movies/my-film.mkv --duration 40`：它對影片取樣，列出畫面最好而又放得進的區間。`python tools/scripts/make_demos.py` 則用一套影片製作本 README 的示範。
 
 ### 運行
 
-在硬件上，把 `build/neogeomedia.neo` 複製到 NeoSD 快閃卡帶，像其他遊戲一樣載入。
+在硬件上，把 `build/my-film.neo` 複製到 NeoSD 快閃卡帶，像其他遊戲一樣載入。
 
-影片會自動開始播放。按下任何按鍵時會顯示控制面板，幾秒後自動從畫面上消失。
+影片會自動開始播放。按下任何按鍵時會顯示控制面板，三秒後自動從畫面上消失。
 
-| 按鍵 | 作用 |
-|:-------|:-------------|
-| A | 暫停及播放 |
-| B | 以正常速度播放 |
-| 右 | 快進，依次為 2 倍、5 倍、10 倍 |
-| 左 | 倒帶 |
-| C、D | 跳到前一個或後一個定位點，預設相隔 10 秒。在定位點之後 2 秒內，C 跳到再前一個 |
-| 上 | 開關聲音 |
-| 下 | 開關字幕 |
-| Start | 停止並顯示黑畫面。之後按 Start、A 或 B 由頭播放 |
-| Select | 診斷疊加層 |
+| 作用 | Neo Geo |
+|:-------------|:--------|
+| 暫停及播放 | A |
+| 以正常速度播放。已在正常播放時按下，則由頭播放 | B |
+| 跳到前一個或後一個定位點 | C、D |
+| 快速倒帶及快進 | 左、右 |
+| 開關聲音 | 上 |
+| 開關字幕 | 下 |
+| 診斷疊加層 | Select |
+| 停止並顯示黑畫面 | Start |
+| 停止後由頭播放 | Start、A、B |
 
-數據流損壞時，影片會停在紅色畫面上，而不是畫出亂碼。
+暫停時每個按鍵都有效，跳轉或按 B 後會從該處繼續播放。右鍵每按一次依次為 2 倍、5 倍、10 倍。定位點預設相隔 10 秒，在定位點之後 2 秒內，C 跳到再前一個。影片播完後會由頭重播。
 
-在 MAME 中，指向建置產生的封存檔和雜湊檔，並把 BIOS 目錄加入 ROM 路徑：
+數據流損壞時，影片會停在紅色畫面上，而不是畫出亂碼。藍色畫面表示影片烘焙時採用的佈局是這個播放器放不下的。
+
+在 MAME 中，先把封存檔改成軟件清單使用的名稱，再讓 MAME 指向它和建置產生的雜湊檔，並把 BIOS 目錄加入 ROM 路徑：
 
 ```bash
+cp build/my-film.zip build/neogeomedia.zip
 mame aes -bios unibios23 -cart neogeomedia \
     -rompath build:/path/to/bios -hashpath build/mame-hash
 ```
 
-[`verify_mame.sh`](tools/scripts/verify_mame.sh) 會完成上述準備，然後把 MAME 繪製的畫面與烘焙器自己的渲染結果比較。
+[`verify_mame.sh`](tools/scripts/verify_mame.sh) 會對 `make rom` 留下的封存檔作同樣的準備，然後把 MAME 繪製的畫面與烘焙器自己的渲染結果比較。
 
-在 libretro 前端中，以 geolith 核心載入 `build/neogeomedia.neo`，並把 `geolith_overscan_*` 設為零，便可看到全部 320 欄。
+在 libretro 前端中，以 geolith 核心載入 `build/my-film.neo`，並把 `geolith_overscan_*` 設為零，便可看到全部 320 欄。
 
 ### 工具鏈
 
@@ -340,9 +355,8 @@ mame aes -bios unibios23 -cart neogeomedia \
 渲染器是一個程式庫，烘焙器會把它輸出為一個資料夾，供你放進 ngdevkit 專案。所有內容都以原始碼形式提供。
 
 ```bash
-uv --project tools run python -m neogeomedia.bake \
-    --source intro.mkv --quality q17 --duration 30 \
-    --build-dir build --bundle game/fmv
+uv --project tools run python -m neogeomedia.cartridge intro.mkv \
+    --quality q17 --duration 30 --bake-only --bundle game/fmv
 ```
 
 這會寫出 `game/fmv/`，內含程式庫原始碼、烘焙好的影片、一個 `.mk` 片段，以及一份針對剛烘焙的影片撰寫的整合指南。在你的 `Makefile` 加一行，把卡帶指向影片的 ROM 映像，然後呼叫它：
@@ -357,21 +371,25 @@ options.skip_pad = FMV_PAD_A | FMV_PAD_B;
 switch (fmv_play(&fmv_movie_data, &options)) {
 case FMV_FINISHED: break;
 case FMV_SKIPPED:  break;
+case FMV_CORRUPT:  break;
+case FMV_REFUSED:  break;
 }
 game_redraw();
 ```
 
-`fmv_play` 會阻塞，直至影片結束或玩家略過。其下有 `fmv_open`、`fmv_start`、`fmv_tick`、`fmv_seek` 和 `fmv_close`，供想自行驅動迴圈的呼叫者使用。
+`fmv_play` 會阻塞，直至影片結束或玩家略過。`FMV_CORRUPT` 表示某一格沒有通過檢查，`FMV_REFUSED` 表示影片放不進你的選項所要求的佈局。影片開始時已經按住的按鍵不會略過它，所以打開過場動畫的那次按鍵不會立即把它關掉。其下有 `fmv_open`、`fmv_start`、`fmv_tick`、`fmv_pause`、`fmv_resume`、`fmv_seek`、`fmv_set_audio`、`fmv_set_subtitles` 和 `fmv_close`，供想自行驅動迴圈的呼叫者使用。
+
+**字幕隨影片附上。** 連同 `.srt` 烘焙的影片在你的遊戲裏亦會顯示字幕；把 `options.subtitles` 設為 0 即可不顯示。**選單是可選的。** 以 `FMV_MENU=yes` 建置並把 `options.menu` 設為 1，`fmv_play` 便會提供與卡帶相同的播放控制和選單，按 Start 離開影片。
 
 #### 佔用甚麼，留下甚麼
 
 | 資源 | 影片佔用 | 留給你 |
 |---|---|---|
-| Sprite | 20 個，從 `options.first_sprite` 起 | 其餘所有 sprite |
-| 調色盤 bank | 從烘焙的 `--base-bank` 向上 | 其下的全部 |
-| C-ROM tile | 0 至字典大小 | 128 MiB 的其餘部分，以 `--tile-budget` 預先保留；它同時控制烘焙的節奏：繁忙的場景會重繪得較粗，以留在預算內 |
+| Sprite | 每欄一個，全畫面為 20 個，從 `options.first_sprite` 起 | 其餘所有 sprite |
+| 調色盤 bank | 從烘焙的 `--base-bank` 向上；影片附有字幕或啟用選單時，還有供文字使用的 bank 1 | `--base-bank` 以下的其餘全部 |
+| C-ROM tile | 0 至字典大小 | 128 MiB 的其餘部分，以 `--max-banks` 預先保留 |
 | P-ROM bank | 串流需要多少就用多少，從 `FMV_FIRST_BANK` 起 | 其他 bank，以及整個固定的 1 MB |
-| Fix 層 | 完全不佔用 | 全部 |
+| Fix 層 | 沒有字幕和選單時完全不佔用。字幕佔第 21 至 24 行，選單佔第 25 至 29 行，診斷佔第 2 至 10 行 | 其餘全部 |
 | Z80 和 M1 ROM | 不佔用，除非你要求聲音 | 預設歸你 |
 
 > [!WARNING]
@@ -381,7 +399,7 @@ game_redraw();
 
 **聲音須主動啟用。** 影片路徑不需要音效驅動程式，所以已經擁有 M1 ROM 的遊戲可以保留它。影片的音軌是由三個 Z80 指令驅動的 ADPCM-B，參考驅動程式以原始碼形式提供，可供閱讀或合併。
 
-[`examples/cutscene/`](examples/cutscene) 是一個播放過場動畫後繼續運行的遊戲，在固定 commit 的原裝 ngdevkit 專案中由輸出的資料夾建置。它的標題畫面在影片返回後才繪製，只寫入 fix tile，所以任何留在錯誤位置的暫存器都會顯現出來。`make example` 在工具鏈映像內從 `build/bundle` 建置它，`make example FMV_AUDIO=yes` 則連同影片自己的聲音驅動程式一起建置。
+[`examples/cutscene/`](examples/cutscene) 是一個播放過場動畫後繼續運行的遊戲，在固定 commit 的原裝 ngdevkit 專案中由輸出的資料夾建置，流程是標題、影片、略過、結果和重播。它的標題畫面在影片返回後才繪製，只寫入 fix tile，所以任何留在錯誤位置的暫存器都會顯現出來。`make example` 在工具鏈映像內從 `build/bundle` 建置它，`FMV_AUDIO=yes` 會加入影片自己的聲音驅動程式，`FMV_MENU=yes` 會加入選單。[`verify.sh`](examples/cutscene/verify.sh) 用工具鏈映像內的開源 BIOS 在沒有畫面的情況下跑完整個流程，所以不需要你提供 BIOS，CI 亦會運行它。
 
 ## 質素
 
@@ -494,8 +512,8 @@ MAME 在全部 224 行中把第 0 欄傳回為黑色。排除這一欄後，剩�
 
 | 路徑 | 內容 |
 |---|---|
-| [`src/fmv/`](src/fmv) | 程式庫：VRAM 設定、sprite 網格、調色盤 epoch、逐格重播、關鍵格跳轉，以及可選的 ADPCM-B 分頁 |
-| [`src/player/`](src/player) | 建基於程式庫的影片卡帶。播放控制、選單、字幕、診斷 |
+| [`src/fmv/`](src/fmv) | 程式庫：VRAM 設定、sprite 網格、調色盤 epoch、逐格重播、關鍵格跳轉、字幕、可選的 ADPCM-B 分頁，以及可選的播放控制、選單和診斷 |
+| [`src/player/`](src/player) | 建基於程式庫的影片卡帶：循環播放影片，停止後等待，並顯示故障畫面 |
 | [`examples/cutscene/`](examples/cutscene) | 一個播放過場動畫後繼續運行的遊戲，由輸出的套件建置 |
 | [`tools/neogeomedia/`](tools/neogeomedia) | 烘焙器：解碼、顏色、調色盤、字典、編碼器、質素階梯、音訊、ROM 容器、套件輸出 |
 | [`tools/tests/`](tools/tests) | 測試套件，包括用作測試基準的模擬器轉寫 |
@@ -583,18 +601,18 @@ uv --project tools run python tools/scripts/fetch_clips.py
 | `python -m neogeomedia.cartridge <source> --bundle DIR` | 輸出一個可直接放入的資料夾。其結構保持名稱不變：`DIR/src/`、`DIR/movie/`、`DIR/package/`、`DIR/fmv.mk`、`DIR/README.md` |
 | 級別名稱 `q01` 至 `q35` | 同一名稱永遠代表相同設定。級別永不重新編號 |
 | [`neogeomedia-tiers.json`](neogeomedia-tiers.json) | 可讀、可比較差異，可安全提交。其 `version` 欄位保障結構 |
-| `build/neogeomedia.neo` 和 `build/neogeomedia.zip` | 卡帶的輸出位置及其名稱 |
-| 結束代碼 | 成功時為 0，失敗時非零，烘焙用盡字典時有一個獨立代碼 |
+| `build/<影片名>.neo` 和 `build/<影片名>.zip` | 卡帶的輸出位置及其名稱 |
+| 結束代碼 | 0 表示完成，2 表示無法執行的請求，3 表示影片放不進，4 表示超出主機限制，5 表示某個工具失敗 |
 
 C 程式庫介面是 [`fmv.h`](src/fmv/fmv.h)：
 
 | 承諾 | 不承諾 |
 |:---------|:-------------|
 | `fmv_defaults`、`fmv_play` | `fmv_movie` 和 `fmv_player` 的佈局。宣告它們是為了讓呼叫者可以配置，而不是讓它讀取 |
-| `fmv_open`、`fmv_start`、`fmv_tick`、`fmv_prepare`、`fmv_hold`、`fmv_pause`、`fmv_resume`、`fmv_seek`、`fmv_set_audio`、`fmv_close` | [`src/fmv/`](src/fmv) 之下除 `fmv.h` 以外的任何內容。`hw.h` 屬內部檔案，可隨時變動而不另行通知 |
+| `fmv_open`、`fmv_start`、`fmv_tick`、`fmv_prepare`、`fmv_hold`、`fmv_pause`、`fmv_resume`、`fmv_seek`、`fmv_set_audio`、`fmv_set_subtitles`、`fmv_close` | [`src/fmv/`](src/fmv) 之下除 `fmv.h` 以外的任何內容。`hw.h` 屬內部檔案，可隨時變動而不另行通知 |
 | `fmv_ended`、`fmv_faulted`、`fmv_position`、`fmv_last_updates`、`fmv_epoch`、`fmv_stream_bank` | 產生的標頭檔中的 `MOVIE_` 定義，它們描述的是一次烘焙，而不是介面 |
 | `fmv_options` 的欄位及其預設值 | |
-| 專案讀取的 `fmv.mk` 變數：`FMV_OBJS`、`FMV_CFLAGS`、`FMV_LDFLAGS`、`FMV_CROM_BYTES`、`FMV_PROM2_BYTES`、`FMV_VROM_BYTES`、`FMV_FIRST_FREE_TILE`、`FMV_FIRST_BANK`、`FMV_AUDIO` | |
+| 專案讀取的 `fmv.mk` 變數：`FMV_OBJS`、`FMV_CFLAGS`、`FMV_LDFLAGS`、`FMV_CROM_BYTES`、`FMV_PROM2_BYTES`、`FMV_VROM_BYTES`、`FMV_FIRST_FREE_TILE`、`FMV_FIRST_BANK`、`FMV_AUDIO`、`FMV_MENU` | |
 
 輸出的資料夾附帶烘焙時所用的程式庫原始碼，跨主要版本把兩者混合編譯，建置會停止並列出兩個版本。
 

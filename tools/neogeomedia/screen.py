@@ -8,8 +8,6 @@ import numpy.typing as npt
 from neogeomedia import crom, drawing, neocolor, palettes, stream
 from neogeomedia.dictionary import TileRef
 
-GRID_COLS: Final = stream.GRID_COLS
-GRID_ROWS: Final = stream.GRID_ROWS
 TILE_PX: Final = crom.TILE_PX
 EMPTY_TILE: Final = -1
 PATCH_PX: Final = 4
@@ -18,27 +16,35 @@ PATCH_SHARE: Final = 0.25
 
 
 class Screen:
-    def __init__(self, palette_set: palettes.PaletteSet) -> None:
+    def __init__(
+        self,
+        palette_set: palettes.PaletteSet,
+        *,
+        rows: int = stream.GRID_ROWS,
+        cols: int = stream.GRID_COLS,
+    ) -> None:
         self._palette_set = palette_set
-        self.tile = np.full((GRID_ROWS, GRID_COLS), EMPTY_TILE, dtype=np.int64)
-        self.palette = np.zeros((GRID_ROWS, GRID_COLS), dtype=np.int64)
-        self.hflip = np.zeros((GRID_ROWS, GRID_COLS), dtype=bool)
-        self.vflip = np.zeros((GRID_ROWS, GRID_COLS), dtype=bool)
-        self.shown = np.zeros((GRID_ROWS, GRID_COLS, TILE_PX, TILE_PX), dtype=np.uint16)
+        grid = (rows, cols)
+        self.tile = np.full(grid, EMPTY_TILE, dtype=np.int64)
+        self.palette = np.zeros(grid, dtype=np.int64)
+        self.hflip = np.zeros(grid, dtype=bool)
+        self.vflip = np.zeros(grid, dtype=bool)
+        self.shown = np.zeros((*grid, TILE_PX, TILE_PX), dtype=np.uint16)
 
     def drift(
         self, film: npt.NDArray[np.uint8], targets: npt.NDArray[np.bool_]
     ) -> npt.NDArray[np.float64]:
         apart = drawing.look_apart(neocolor.color_index_to_rgb(self.colors()), film)
-        patches = apart.reshape(GRID_ROWS, PATCHES, PATCH_PX, GRID_COLS, PATCHES, PATCH_PX).mean(
-            axis=(2, 5)
-        )
+        rows, cols = self.tile.shape
+        split = apart.reshape(rows, PATCHES, PATCH_PX, cols, PATCHES, PATCH_PX)
+        patches = split.mean(axis=(2, 5))
         worst = PATCH_SHARE * patches.max(axis=(1, 3))
         cells: npt.NDArray[np.float64] = np.maximum(patches.mean(axis=(1, 3)), worst)
         return cells[targets]
 
     def colors(self) -> npt.NDArray[np.uint16]:
-        return self.shown.transpose(0, 2, 1, 3).reshape(GRID_ROWS * TILE_PX, GRID_COLS * TILE_PX)
+        rows, cols = self.tile.shape
+        return self.shown.transpose(0, 2, 1, 3).reshape(rows * TILE_PX, cols * TILE_PX)
 
     def retarget(self, palette_set: palettes.PaletteSet) -> None:
         self._palette_set = palette_set

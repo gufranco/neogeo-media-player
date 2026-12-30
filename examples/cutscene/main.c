@@ -112,46 +112,66 @@ static void wait_vblank(void)
     }
 }
 
-static void draw_title(fmv_result outcome)
+static const char *outcome_text(fmv_result outcome)
 {
+    switch (outcome) {
+    case FMV_FINISHED:
+        return "CUTSCENE FINISHED";
+    case FMV_SKIPPED:
+        return "CUTSCENE SKIPPED";
+    case FMV_CORRUPT:
+        return "CUTSCENE DAMAGED";
+    case FMV_REFUSED:
+    default:
+        return "CUTSCENE DOES NOT FIT";
+    }
+}
+
+static void draw_title(const char *prompt)
+{
+    fix_clear();
     draw_centred(TITLE_ROW, "NEO GEO MEDIA PLAYER");
     draw_centred(SUBTITLE_ROW, "CUTSCENE EXAMPLE");
-    draw_centred(PROMPT_ROW, "PRESS START TO REPLAY");
-    draw_centred(OUTCOME_ROW,
-                 outcome == FMV_SKIPPED ? "CUTSCENE SKIPPED" : "CUTSCENE FINISHED");
+    draw_centred(PROMPT_ROW, prompt);
+}
+
+static u8 start_held(void)
+{
+    return (u8)(~*REG_STATUS_B & FMV_START);
+}
+
+static void wait_for_start(void)
+{
+    u8 before = start_held();
+
+    for (;;) {
+        u8 now = start_held();
+
+        if (now && !before) {
+            return;
+        }
+        before = now;
+        wait_vblank();
+    }
 }
 
 int main(void)
 {
     fmv_options options = fmv_defaults();
-    fmv_result outcome;
-    u8 previous_start;
 
     options.skip_pad = PAD_ANY_BUTTON;
-    options.skip_start = 1;
+    options.menu = 1;
 
     upload_own_palettes();
-    fix_clear();
-
-    outcome = fmv_play(&fmv_movie_data, &options);
-
-    fix_clear();
-    draw_title(outcome);
-    previous_start = (u8)(~*REG_STATUS_B & FMV_START);
+    draw_title("PRESS START TO PLAY");
 
     for (;;) {
-        u8 start = (u8)(~*REG_STATUS_B & FMV_START);
-        u8 start_pressed = (u8)(start & ~previous_start);
+        fmv_result outcome;
 
-        previous_start = start;
-        wait_vblank();
-
-        if (start_pressed) {
-            fix_clear();
-            outcome = fmv_play(&fmv_movie_data, &options);
-            fix_clear();
-            draw_title(outcome);
-            previous_start = (u8)(~*REG_STATUS_B & FMV_START);
-        }
+        wait_for_start();
+        fix_clear();
+        outcome = fmv_play(&fmv_movie_data, &options);
+        draw_title("PRESS START TO REPLAY");
+        draw_centred(OUTCOME_ROW, outcome_text(outcome));
     }
 }

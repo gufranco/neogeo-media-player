@@ -32,12 +32,12 @@ class TestSubtitleSource:
         captions = _cue_file(tmp_path / "captions.srt", ("00:00:00,000", "00:00:01,000", _word()))
 
         # Act
-        blob = blobs.subtitle_blob(
+        spoken = blobs.subtitles_for(
             source=tmp_path / "movie.mkv", explicit=captions, start=0.0, duration=10.0
         )
 
         # Assert
-        assert len(blob) == subtitles_mod.RECORD_BYTES
+        assert spoken.count == 1
 
     def test_it_falls_back_to_the_sidecar_beside_the_source(self, tmp_path):
         # Arrange
@@ -46,10 +46,10 @@ class TestSubtitleSource:
         _cue_file(tmp_path / "movie.srt", ("00:00:00,000", "00:00:01,000", _word()))
 
         # Act
-        blob = blobs.subtitle_blob(source=source, explicit=None, start=0.0, duration=10.0)
+        spoken = blobs.subtitles_for(source=source, explicit=None, start=0.0, duration=10.0)
 
         # Assert
-        assert len(blob) == subtitles_mod.RECORD_BYTES
+        assert spoken.count == 1
 
     def test_an_explicit_file_overrides_the_sidecar(self, tmp_path):
         # Arrange
@@ -63,20 +63,20 @@ class TestSubtitleSource:
         )
 
         # Act
-        blob = blobs.subtitle_blob(source=source, explicit=chosen, start=0.0, duration=10.0)
+        spoken = blobs.subtitles_for(source=source, explicit=chosen, start=0.0, duration=10.0)
 
         # Assert
-        assert len(blob) == 2 * subtitles_mod.RECORD_BYTES
+        assert spoken.count == 2
 
     def test_no_subtitles_anywhere_is_an_empty_blob(self, tmp_path):
         # Arrange
         source = tmp_path / "movie.mkv"
 
         # Act
-        blob = blobs.subtitle_blob(source=source, explicit=None, start=0.0, duration=10.0)
+        spoken = blobs.subtitles_for(source=source, explicit=None, start=0.0, duration=10.0)
 
         # Assert
-        assert blob == b""
+        assert spoken == subtitles_mod.NONE
 
     def test_a_named_subtitle_file_that_does_not_exist_is_an_error(self, tmp_path):
         # Arrange
@@ -84,7 +84,7 @@ class TestSubtitleSource:
 
         # Act
         with pytest.raises(FileNotFoundError) as raised:
-            blobs.subtitle_blob(
+            blobs.subtitles_for(
                 source=tmp_path / "movie.mkv", explicit=missing, start=0.0, duration=10.0
             )
 
@@ -103,42 +103,42 @@ class TestSubtitleWindow:
         )
 
         # Act
-        blob = blobs.subtitle_blob(
+        spoken = blobs.subtitles_for(
             source=tmp_path / "movie.mkv", explicit=captions, start=20.0, duration=10.0
         )
 
         # Assert
-        assert len(blob) == subtitles_mod.RECORD_BYTES
+        assert spoken.count == 1
 
     def test_a_cue_is_shifted_to_the_front_of_the_window(self, tmp_path):
         # Arrange
         text = _word()
         captions = _cue_file(tmp_path / "captions.srt", ("00:00:21,000", "00:00:22,000", text))
         shifted = srt.Cue(start=1.0, end=2.0, lines=(text,))
-        expected = subtitles_mod.encode([shifted], fps=blobs.FPS)
+        expected = subtitles_mod.draw([shifted], fps=blobs.FPS)
 
         # Act
-        blob = blobs.subtitle_blob(
+        spoken = blobs.subtitles_for(
             source=tmp_path / "movie.mkv", explicit=captions, start=20.0, duration=10.0
         )
 
         # Assert
-        assert blob == expected
+        assert spoken == expected
 
     def test_a_cue_straddling_the_window_is_clipped_to_it(self, tmp_path):
         # Arrange
         text = _word()
         captions = _cue_file(tmp_path / "captions.srt", ("00:00:19,000", "00:00:31,000", text))
         clipped = srt.Cue(start=0.0, end=10.0, lines=(text,))
-        expected = subtitles_mod.encode([clipped], fps=blobs.FPS)
+        expected = subtitles_mod.draw([clipped], fps=blobs.FPS)
 
         # Act
-        blob = blobs.subtitle_blob(
+        spoken = blobs.subtitles_for(
             source=tmp_path / "movie.mkv", explicit=captions, start=20.0, duration=10.0
         )
 
         # Assert
-        assert blob == expected
+        assert spoken == expected
 
 
 class TestFixPalette:

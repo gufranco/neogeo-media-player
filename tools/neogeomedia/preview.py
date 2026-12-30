@@ -12,23 +12,22 @@ from fmvcore import video
 from neogeomedia import encode, frames, neocolor
 
 PREVIEW_FRAMES: Final = 4
-STILL_SUFFIX: Final = ".png"
-
-
 MOST_DRIFT: Final = 7
-PICTURE: Final = video.Picture(
-    width=encode.FRAME_WIDTH,
-    height=encode.FRAME_HEIGHT,
-    rate=frames.VBLANK_FPS,
-    most_drift=MOST_DRIFT,
-)
+FULL_SIZE: Final = (encode.FRAME_WIDTH, encode.FRAME_HEIGHT)
 CHECKED_FRAMES: Final = 60
 
 
+def picture(size: tuple[int, int] = FULL_SIZE) -> video.Picture:
+    width, height = size
+    return video.Picture(width, height, rate=frames.VBLANK_FPS, most_drift=MOST_DRIFT)
+
+
 class PreviewWriter:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, size: tuple[int, int] = FULL_SIZE) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._process = subprocess.Popen(video.writer_command(path, PICTURE), stdin=subprocess.PIPE)
+        self._picture = picture(size)
+        command = video.writer_command(path, self._picture)
+        self._process = subprocess.Popen(command, stdin=subprocess.PIPE)
         self._path = path
         self._kept: tuple[npt.NDArray[np.uint8], ...] = ()
 
@@ -48,7 +47,7 @@ class PreviewWriter:
         if self._process.wait() != 0:
             msg = f"ffmpeg failed to write the preview at {self._path}"
             raise RuntimeError(msg)
-        video.check(self._path, PICTURE, list(self._kept))
+        video.check(self._path, self._picture, list(self._kept))
 
 
 def picks(total: int) -> tuple[int, ...]:
@@ -101,7 +100,9 @@ def save_png(path: Path, image: npt.NDArray[np.uint8]) -> None:
     )
 
 
-def open_writer(path: Path, total: int) -> PreviewWriter | StillWriter:
-    if path.suffix.lower() == STILL_SUFFIX:
+def open_writer(
+    path: Path, total: int, size: tuple[int, int] = FULL_SIZE
+) -> PreviewWriter | StillWriter:
+    if video.is_still(path):
         return StillWriter(path, total)
-    return PreviewWriter(path)
+    return PreviewWriter(path, size)

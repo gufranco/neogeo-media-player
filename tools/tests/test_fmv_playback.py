@@ -164,13 +164,24 @@ class TestSkipping:
     def test_the_pad_decides_whether_the_movie_runs_out(self, fmv, movie, pad, system, outcome):
         # Arrange
         options = fmv.fmv_defaults()
-        fmv.fmv_test_set_pad(pad, system)
+        fmv.fmv_test_set_pad_at(1, pad, system)
 
         # Act
         result = play(fmv, movie, options)
 
         # Assert
         assert result == outcome
+
+    def test_a_button_already_down_when_the_film_starts_does_not_skip_it(self, fmv, movie):
+        # Arrange
+        options = fmv.fmv_defaults()
+        fmv.fmv_test_set_pad(PAD_RELEASED & ~FMV_PAD_A, PAD_RELEASED & ~FMV_START)
+
+        # Act
+        result = play(fmv, movie, options)
+
+        # Assert
+        assert result == FMV_FINISHED
 
     @pytest.mark.parametrize(
         ("verdict", "pad", "outcome"),
@@ -198,7 +209,7 @@ class TestSkipping:
         options = fmv.fmv_defaults()
         options.palette_bank = 1
         options.prom_bank = bank_number
-        fmv.fmv_test_set_pad(PAD_RELEASED & ~FMV_PAD_A, PAD_RELEASED)
+        fmv.fmv_test_set_pad_at(1, PAD_RELEASED & ~FMV_PAD_A, PAD_RELEASED)
 
         # Act
         result = play(fmv, movie, options)

@@ -52,6 +52,18 @@ class TestBlankingBudget:
         assert budget == 39 * cycles_per_line == 29_952
 
 
+class TestTheGlyphHeader:
+    def test_the_committed_header_is_the_one_the_glyphs_make(self):
+        # Arrange
+        committed = (bundle.LIBRARY_ROOT / "fmv_glyphs.h").read_text()
+
+        # Act
+        made = codegen.glyphs_header()
+
+        # Assert
+        assert committed == made
+
+
 class TestFixDefines:
     def test_every_overlay_glyph_is_named_by_its_tile_number(self):
         # Arrange

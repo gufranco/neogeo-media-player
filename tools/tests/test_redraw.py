@@ -3,9 +3,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from neogeomedia import drawing, encode, neocolor, palettes, redraw, screen
+from neogeomedia import drawing, encode, neocolor, palettes, redraw, screen, stream
 
-SHAPE = (screen.GRID_ROWS, screen.GRID_COLS)
+SHAPE = (stream.GRID_ROWS, stream.GRID_COLS)
 BLACK, WHITE = (
     int(index)
     for index in neocolor.rgb_to_color_index(np.array([[0, 0, 0], [255, 255, 255]], np.uint8))

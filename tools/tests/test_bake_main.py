@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
-import subprocess
 
 import pytest
+from fmvcore.exits import Exit
 
-from neogeomedia import bake, bundle, soundtrack
-from tests.bakehelp import SYNTHETIC_FILM, lavfi_clip, small_argv, tone_clip
+from neogeomedia import bake, bundle, soundtrack, stream
+from tests.bakehelp import SYNTHETIC_FILM, break_ffmpeg, lavfi_clip, small_argv, tone_clip
 from tests.cartridgehelp import header, last_report
 
 pytestmark = pytest.mark.ffmpeg
@@ -29,7 +29,19 @@ class TestCommandLine:
         # Assert
         assert code == 0
         assert json.loads(report.read_text())["frames"] == 11
-        assert "tile_count" in capsys.readouterr().out
+        assert "tiles, " in capsys.readouterr().out
+
+    def test_main_writes_no_report_when_none_is_asked_for(self, synthetic_clip, tmp_path):
+        # Arrange
+        argv = small_argv(synthetic_clip, tmp_path / "build")
+        place = argv.index("--report-json")
+
+        # Act
+        code = bake.main([*argv[:place], *argv[place + 2 :]])
+
+        # Assert
+        assert code == 0
+        assert not (tmp_path / "build" / "report.json").exists()
 
     def test_a_film_whose_sound_outlasts_its_picture_bakes_to_its_last_frame(self, tmp_path):
         # Arrange
@@ -52,7 +64,7 @@ class TestCommandLine:
         assert json.loads(report.read_text())["seconds"] == pytest.approx(0.5, abs=0.05)
         assert (drop_in / "fmv.mk").is_file()
 
-    def test_a_window_past_the_end_of_the_film_is_refused_by_name(
+    def test_a_window_past_the_end_of_the_film_bakes_to_the_end_and_says_so(
         self, synthetic_clip, tmp_path, capsys
     ):
         # Arrange
@@ -62,10 +74,35 @@ class TestCommandLine:
         code = bake.main(argv)
 
         # Assert
-        said = capsys.readouterr().err
-        assert code == bake.OVERRAN
-        assert "short of the 1.5 asked for" in said
-        assert "ran out" not in said
+        assert code == 0
+        assert last_report(tmp_path / "build")["seconds"] == pytest.approx(1.0, abs=0.05)
+        assert "the film ends at 1.0 s, so this bakes 1.0 seconds" in capsys.readouterr().err
+
+    def test_a_picture_that_ends_before_the_sound_says_where(self, tmp_path, capsys):
+        # Arrange
+        film = lavfi_clip(
+            tmp_path / "tail.mp4",
+            "testsrc=size=320x240:rate=24:duration=0.5",
+            "sine=frequency=440:duration=1",
+        )
+
+        # Act
+        code = bake.main(small_argv(film, tmp_path / "build", duration="0.9"))
+
+        # Assert
+        assert code == 0
+        assert "the picture ends at 0.5 s" in capsys.readouterr().err
+
+    def test_a_start_past_the_end_is_a_bad_request(self, synthetic_clip, tmp_path, capsys):
+        # Arrange
+        argv = small_argv(synthetic_clip, tmp_path / "build", "--start", "9")
+
+        # Act
+        code = bake.main(argv)
+
+        # Assert
+        assert code == Exit.BAD_REQUEST
+        assert "--start 9 is past the end of the film" in capsys.readouterr().err
 
     def test_main_emits_a_bundle_when_asked_for_one(self, synthetic_clip, tmp_path, capsys):
         # Arrange
@@ -80,7 +117,7 @@ class TestCommandLine:
         assert (drop_in / "README.md").is_file()
         assert (drop_in / "fmv.mk").is_file()
         assert (drop_in / bundle.LIBRARY_DIR_NAME / "fmv.h").is_file()
-        assert "drop-in bundle" in capsys.readouterr().err
+        assert f"wrote      {drop_in}\n" in capsys.readouterr().out
 
     def test_the_fit_flag_is_gone_because_the_picture_always_fills(self, synthetic_clip, tmp_path):
         # Arrange
@@ -95,7 +132,7 @@ class TestCommandLine:
 
 
 class TestSilent:
-    def test_silent_leaves_the_soundtrack_out(self, tone, tmp_path, capsys):
+    def test_silent_leaves_the_soundtrack_out(self, tone, tmp_path):
         # Arrange
         build = tmp_path / "build"
 
@@ -104,7 +141,7 @@ class TestSilent:
 
         # Assert
         assert code == 0
-        assert last_report(capsys.readouterr().out)["has_audio"] is False
+        assert last_report(tmp_path / "build")["has_audio"] is False
         assert not (build / "baked" / soundtrack.VOICE_FILE).exists()
 
     def test_an_explicit_audio_rate_reaches_the_header(self, tone, tmp_path):
@@ -157,7 +194,7 @@ class TestSeekEvery:
 
 
 class TestDitherStrength:
-    def test_a_strength_reaches_the_report(self, synthetic_clip, tmp_path, capsys):
+    def test_a_strength_reaches_the_report(self, synthetic_clip, tmp_path):
         # Arrange
         argv = small_argv(synthetic_clip, tmp_path / "build", "--dither", "0.5")
 
@@ -165,9 +202,9 @@ class TestDitherStrength:
         bake.main(argv)
 
         # Assert
-        assert last_report(capsys.readouterr().out)["dither"] == 0.5
+        assert last_report(tmp_path / "build")["dither"] == 0.5
 
-    def test_the_default_is_full_dither(self, synthetic_clip, tmp_path, capsys):
+    def test_the_default_is_full_dither(self, synthetic_clip, tmp_path):
         # Arrange
         argv = small_argv(synthetic_clip, tmp_path / "build")
 
@@ -175,7 +212,7 @@ class TestDitherStrength:
         bake.main(argv)
 
         # Assert
-        assert last_report(capsys.readouterr().out)["dither"] == 1.0
+        assert last_report(tmp_path / "build")["dither"] == 1.0
 
     def test_a_strength_past_the_maximum_is_refused(self, synthetic_clip, tmp_path):
         # Arrange
@@ -190,7 +227,7 @@ class TestDitherStrength:
 
 
 class TestReportNames:
-    def test_shared_facts_carry_the_family_names(self, synthetic_clip, tmp_path, capsys):
+    def test_shared_facts_carry_the_family_names(self, synthetic_clip, tmp_path):
         # Arrange
         argv = small_argv(synthetic_clip, tmp_path / "build")
 
@@ -198,7 +235,7 @@ class TestReportNames:
         bake.main(argv)
 
         # Assert
-        report = last_report(capsys.readouterr().out)
+        report = last_report(tmp_path / "build")
         assert {"banks", "bytes", "fps", "bars", "seconds", "has_audio"} <= set(report)
         assert not {"stream_banks", "stream_bytes"} & set(report)
         assert report["fps"] == pytest.approx(59.185, abs=0.001)
@@ -267,17 +304,20 @@ class TestTheHeaderNamesTheRungActuallyUsed:
         assert code == 0
         assert '#define MOVIE_TIER_NAME "Q07"' in (build / "generated" / "movie_data.h").read_text()
 
-    def test_auto_is_refused_before_anything_is_baked(self, tmp_path):
+    @pytest.mark.parametrize(("rung", "named"), [("auto", "search"), ("q99", "q99")])
+    def test_a_rung_that_does_not_exist_is_refused_before_anything_is_baked(
+        self, tmp_path, capsys, rung, named
+    ):
         # Arrange
         build = tmp_path / "build"
-        argv = small_argv(SYNTHETIC_FILM, build, "--quality", "auto")
+        argv = small_argv(SYNTHETIC_FILM, build, "--quality", rung)
 
         # Act
-        with pytest.raises(SystemExit) as stopped:
-            bake.main(argv)
+        code = bake.main(argv)
 
         # Assert
-        assert "search" in str(stopped.value)
+        assert code == Exit.BAD_REQUEST
+        assert named in capsys.readouterr().err
         assert not build.exists()
 
 
@@ -302,15 +342,27 @@ class TestAnOverrunIsAFailure:
         # Assert
         assert overran is expected
 
-    def test_the_overrun_code_is_distinct_from_every_other_failure(self):
+    def test_the_overrun_code_is_the_familys_for_a_film_that_does_not_fit(self):
         # Arrange
-        others = (0, 1, 2, 3)
+        others = {code for code in Exit if code is not Exit.DOES_NOT_FIT}
 
         # Act
         code = bake.OVERRAN
 
         # Assert
+        assert code == 3
         assert code not in others
+
+    def test_a_stream_past_the_program_rom_does_not_fit(self, tmp_path, monkeypatch, capsys):
+        # Arrange
+        monkeypatch.setattr(stream, "PROM_BANK_LIMIT", 0)
+
+        # Act
+        code = bake.main(small_argv(SYNTHETIC_FILM, tmp_path / "build"))
+
+        # Assert
+        assert code == bake.OVERRAN
+        assert "shorten the clip" in capsys.readouterr().err
 
     def test_a_tile_budget_too_small_for_the_film_exits_with_the_overrun_code(self, tmp_path):
         # Arrange
@@ -329,7 +381,7 @@ class TestOnlyAnAskedForBudgetPaces:
         [((), 0), (("--tile-budget", "50000"), 50_000)],
         ids=["the cartridge's own size", "a budget of the caller's"],
     )
-    def test_a_rung_is_paced_only_by_a_budget_of_the_callers(self, tmp_path, capsys, flags, budget):
+    def test_a_rung_is_paced_only_by_a_budget_of_the_callers(self, tmp_path, flags, budget):
         # Arrange
         argv = small_argv(SYNTHETIC_FILM, tmp_path / "build", "--quality", "q17", *flags)
 
@@ -337,7 +389,7 @@ class TestOnlyAnAskedForBudgetPaces:
         bake.main(argv)
 
         # Assert
-        assert last_report(capsys.readouterr().out)["tile_budget"] == budget
+        assert last_report(tmp_path / "build")["tile_budget"] == budget
 
 
 class TestASilentSourceSaysSo:
@@ -368,8 +420,26 @@ class TestASilentSourceSaysSo:
         argv = small_argv(tmp_path / "absent.mkv", tmp_path / "build")
 
         # Act
-        with pytest.raises((FileNotFoundError, subprocess.CalledProcessError)):
-            bake.main(argv)
+        code = bake.main(argv)
 
         # Assert
-        assert "silent" not in capsys.readouterr().err
+        said = capsys.readouterr().err
+        assert code == Exit.BAD_REQUEST
+        assert "source not found" in said
+        assert "silent" not in said
+
+
+class TestAFailingTool:
+    def test_a_decode_that_fails_is_one_sentence_and_a_code(self, tmp_path, monkeypatch, capsys):
+        # Arrange
+        break_ffmpeg(monkeypatch, tmp_path)
+        argv = small_argv(SYNTHETIC_FILM, tmp_path / "build", "--silent")
+
+        # Act
+        code = bake.main(argv)
+
+        # Assert
+        said = capsys.readouterr().err
+        assert code == Exit.TOOL_FAILED
+        assert said.startswith("a tool failed: ")
+        assert said.count("\n") == 1

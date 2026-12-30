@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from neogeomedia import neocolor, palettes, screen
+from neogeomedia import neocolor, palettes, screen, stream
 from neogeomedia.dictionary import TileDictionary
 
 TILE = 16
@@ -28,7 +28,7 @@ def placed(palette_set):
 class TestAFreshScreen:
     def test_it_shows_no_tile_anywhere(self, palette_set):
         # Arrange
-        shape = (screen.GRID_ROWS, screen.GRID_COLS)
+        shape = (stream.GRID_ROWS, stream.GRID_COLS)
 
         # Act
         shown = screen.Screen(palette_set)
@@ -114,7 +114,7 @@ class TestFidelity:
         shown.commit(np.array([0]), np.array([1]), refs[:1], assignment, force=False)
         source = neocolor.color_index_to_rgb(shown.colors())
         source[2 * TILE : 3 * TILE, 5 * TILE : 6 * TILE] = 255
-        targets = np.zeros((screen.GRID_ROWS, screen.GRID_COLS), dtype=bool)
+        targets = np.zeros((stream.GRID_ROWS, stream.GRID_COLS), dtype=bool)
         targets[0, 1] = targets[2, 5] = True
 
         # Act

@@ -167,16 +167,20 @@ def sample(
     start: float,
     duration: float,
     stride: int,
+    target_width: int = TARGET_WIDTH,
+    target_height: int = TARGET_HEIGHT,
     denoise: float = 0.0,
     motion_blur: int = 0,
     traits: Traits | None = None,
 ) -> npt.NDArray[np.uint8]:
-    kept: list[npt.NDArray[np.uint8]] = []
+    kept = [np.zeros((0, target_height, target_width, 3), dtype=np.uint8)]
     index = 0
     for chunk in stream(
         path,
         start=start,
         duration=duration,
+        target_width=target_width,
+        target_height=target_height,
         denoise=denoise,
         motion_blur=motion_blur,
         traits=traits,
@@ -185,6 +189,4 @@ def sample(
         if offsets:
             kept.append(chunk[offsets])
         index += len(chunk)
-    if not kept:
-        return np.zeros((0, TARGET_HEIGHT, TARGET_WIDTH, 3), dtype=np.uint8)
     return np.concatenate(kept)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from neogeomedia import bakeargs, cartridge, limits
+from neogeomedia import bakeargs, flags, limits
 
 SOURCE = ["--source", "clip.mp4"]
 
@@ -72,7 +72,7 @@ class TestTheCartridgeRefusesValuesOutsideTheirRange:
         argv = ["clip.mp4", "--start", "-2"]
 
         # Act
-        complaint = refusal(cartridge._parse_args, argv, capsys)
+        complaint = refusal(flags.build_parser().parse_args, argv, capsys)
 
         # Assert
         assert "--start must lie between 0 and 14400, got -2" in complaint
@@ -82,7 +82,7 @@ class TestTheCartridgeRefusesValuesOutsideTheirRange:
         argv = ["clip.mp4", "--duration", "0"]
 
         # Act
-        complaint = refusal(cartridge._parse_args, argv, capsys)
+        complaint = refusal(flags.build_parser().parse_args, argv, capsys)
 
         # Assert
         assert "--duration must lie between" in complaint

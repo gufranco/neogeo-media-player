@@ -4,6 +4,7 @@ import dataclasses
 import json
 
 import pytest
+from fmvcore import memory
 from fmvcore.testing import seeded
 
 from neogeomedia import limits, quality, tiercache
@@ -325,13 +326,13 @@ class TestALargeFile:
     def test_a_change_past_the_first_mebibyte_changes_the_digest(self, tmp_path, fake):
         # Arrange
         path = tmp_path / "long.mkv"
-        body = fake.binary(length=tiercache.SAMPLE_BYTES * 2)
+        body = fake.binary(length=memory.SAMPLE_BYTES * 2)
         path.write_bytes(body)
-        before = tiercache.content_digest(path)
+        before = memory.content_digest(path)
         path.write_bytes(body[:-1] + bytes([body[-1] ^ 0xFF]))
 
         # Act
-        after = tiercache.content_digest(path)
+        after = memory.content_digest(path)
 
         # Assert
         assert after != before

@@ -92,31 +92,11 @@ Drive the bake passes and report what the movie costs in ROM.
 Writes the cart-side artifacts under `build/baked/` and the generated
 sources under `build/generated/`.
 
-#### `self_tier_name`
+The report goes to a file and a short summary for a person goes to stdout,
+through `fmvcore.request.summary`, so nobody has to read JSON to learn what
+was baked. What the baker decided alone, such as a cropped bar or a subtitle
+file it found, is announced on stderr by `fmvcore.request.announcements`.
 
-The rung this cart was baked at, for the overlay to display.
-
-#### `BakeRequest`
-
-`open_ended` says no duration was asked for, so the film's last frame ends the
-bake. A file's stated duration often runs past its picture, because the sound
-does, and that is not a film cut short. With a duration, a film more than
-`frames.MAX_SHORTFALL` frames short of it is refused.
-
-`audio_rate_hz` is the sample rate for the voice ROM, or None to take the highest that fits.
-
-There is no sensible constant here. The ceiling is the chip's, the floor
-is however slow the sample has to run to end on an addressable page, and
-which of the two applies depends entirely on how long the movie is.
-
-#### `report`
-
-Sizes measured on this clip and what they project to.
-
-A fact both players report carries the name the Master System player
-gives it: `banks`, `bytes`, `fps`, `dither`, `bars`, `displayed_error`.
-The figures only this player has, such as `tile_count` and the
-projections, keep their own names.
 
 #### `write_movie_bundle`
 
@@ -161,6 +141,14 @@ rather than on the setting. The cartridge tool settles it by baking;
 
 An explicit flag wins, then the tier, then the built-in default.
 
+#### `palettes_for`
+
+The last colour of the last palette bank is the backdrop, the colour the
+board shows wherever no sprite is. A film that fills the screen hides it, so
+the film takes that bank too. A smaller picture gives the bank up, because its
+border would otherwise take whatever colour the film's last palette holds, and
+change with it at every epoch.
+
 #### `resolve_frame_hold`
 
 Turn a wanted frame rate into a hold, and reject a hold that does nothing.
@@ -172,6 +160,69 @@ raster rate. Asking for 30 fps from a 24 fps source picks a hold of
 costing temporal accuracy. That is worth an error rather than a
 silent no-op.
 
+
+### [`neogeomedia/flags.py`](neogeomedia/flags.py)
+
+The cartridge command's flags, held to the family's contract by
+[`tests/test_contract.py`](tests/test_contract.py). They live apart from
+[`bakeargs.py`](neogeomedia/bakeargs.py) because the bake keeps knobs that
+exist to be experimented with, and the one command does not.
+
+`--condition` is off by default. The four stages exist to carry quiet
+passages over a coarse sample, and ADPCM-B's error follows the signal down,
+so there is nothing for them to rescue. The Sega players write 4-bit volumes
+and default to on.
+
+`--base-bank` starts at 2: the player keeps bank 0 black, and bank 1 holds the
+text's colours.
+
+#### `hold_for`
+
+A wanted rate becomes a hold only when it drops source pictures. A film
+already slower than the request keeps every one it has, where the bake's own
+flag refuses the request, because the one command promises the closest thing
+to what was asked rather than a lesson in refresh rates.
+
+### [`neogeomedia/outcome.py`](neogeomedia/outcome.py)
+
+What a bake was asked for, and what came of it.
+
+#### `BakeRequest`
+
+`open_ended` says no duration was asked for, so the film's last frame ends the
+bake. A file's stated duration often runs past its picture, because the sound
+does, and that is not a film cut short. With a duration, a film more than
+`frames.MAX_SHORTFALL` frames short of it is refused.
+
+`audio_rate_hz` is the sample rate for the voice ROM, or None to take the highest that fits.
+
+There is no sensible constant here. The ceiling is the chip's, the floor
+is however slow the sample has to run to end on an addressable page, and
+which of the two applies depends entirely on how long the movie is.
+
+#### `report`
+
+Sizes measured on this clip and what they project to.
+
+A fact both players report carries the name the Master System player
+gives it: `banks`, `bytes`, `fps`, `dither`, `bars`, `displayed_error`.
+The figures only this player has, such as `tile_count` and the
+projections, keep their own names.
+
+#### `self_tier_name`
+
+The rung this cart was baked at, for the overlay to display.
+
+### [`neogeomedia/scout.py`](neogeomedia/scout.py)
+
+Find the part of a long film that suits a cartridge best.
+
+The walk, the ranking and the table are the core's, `fmvcore.scout`. This
+module only knows how to bake a sample here: short windows at one rung, with
+the denoise search's own measurement, scored by blurred error and by tiles a
+second. A sample starts with an empty dictionary and so reads dearer than the
+same seconds inside a film; the reading ranks windows and does not promise a
+size. [`cartridge.py`](neogeomedia/cartridge.py) bakes the chosen one for real.
 
 ### [`neogeomedia/blobs.py`](neogeomedia/blobs.py)
 
@@ -186,7 +237,7 @@ the cartridge pads to the power of two the hardware needs.
 
 Every epoch's CRAM words, back to back in playing order.
 
-#### `subtitle_blob`
+#### `subtitles_for`
 
 Cues from the sidecar beside the source, or nothing when there is none.
 
@@ -303,6 +354,11 @@ video file who wants a cartridge out the other end. This runs the whole
 path, chooses the quality tier by measuring the source, and takes the
 subtitle file by name rather than insisting it sit beside the movie
 under a matching name.
+
+It returns the family's exit codes, `fmvcore.exits.Exit`. No bake here can end
+in 4, a console limit broken: the busiest possible frame is 280 slot updates
+at 64 cycles, 17,920 of the 29,952 a vertical blank gives, so there is no film
+that breaks it. The code stays in the table because the Sega players use it.
 
 #### `_measured_tier`
 
@@ -1937,35 +1993,31 @@ The stream padded out to whole banks.
 
 ### [`neogeomedia/subtitles.py`](neogeomedia/subtitles.py)
 
-Turn a subtitle sidecar into a table the player can read in vblank.
+Turn a subtitle sidecar into cells the player can copy in a blank.
 
 The player has no string handling and no time to do any: it gets one binary
-search per frame and a row of glyph indices to copy. Everything that can be
-decided ahead of time is decided here.
+search per frame and a row of tile numbers to copy. Everything that can be
+decided ahead of time is decided here. Wrapping, splitting a cue that is too
+long and trimming overlaps are the core's, `fmvcore.subtitles`, so both
+players break a line at the same word.
 
-Records are fixed width so the search is an index rather than a walk, and
-the text is already laid out, centred, and translated into fix-layer tile
-numbers. The 68000 copies bytes into VRAM and does nothing else.
+Each line is drawn whole, white with a one-pixel black edge, from
+`fmvcore.lettering`, the art the Sega baker burns into its picture. The result
+is cut into 8 by 8 cells and every different cell becomes one fix tile, so
+the edge costs no palette and no work on the console, and everything outside
+the letters stays transparent.
 
-Cues are trimmed so that no two overlap, because the fix layer shows one
-thing at a time and a player that had to merge them would need the string
-handling this format exists to avoid.
+#### `letter_by_letter`
 
-#### `layout`
-
-Wrap to the raster without splitting words, keeping the lines that fit.
-
-A single word too long for a row is cut instead of dropped: losing the
-line entirely is worse than losing its tail.
+The fix layer addresses 4,096 tiles, and drawing whole lines spends one for
+nearly every cell, because a letter's edge reaches into its neighbour's. A
+film with more text than that is drawn a letter at a time, each in its own
+cell with its edge cut at the cell's border, which needs a tile a letter and
+no more.
 
 #### `frame_span`
 
 The half-open frame range a cue is on screen for.
-
-#### `encode`
-
-Pack cues into fixed width records of frames plus laid-out glyph rows.
-
 
 ### [`neogeomedia/tiercache.py`](neogeomedia/tiercache.py)
 
@@ -2059,6 +2111,15 @@ answer is exactly what still needs measuring.
 
 
 ## The scripts
+
+### [`scripts/make_demos.py`](scripts/make_demos.py)
+
+Make the README's demo with one command, so it is made again after any change
+to the picture rather than left to age. It bakes the window through the
+one command into a scratch folder and draws the GIF from the lossless preview
+at 25 frames a second, a rate a GIF's hundredths of a second can state
+exactly. The GIF's own palette is built without a dither, because the film
+already carries one and a second would be the GIF's and not the console's.
 
 ### [`scripts/measure_audio.py`](scripts/measure_audio.py)
 
@@ -2460,7 +2521,7 @@ The overlay reads as a seek bar rather than a row of blocks.
 
 ### The library tests
 
-Split by behaviour across [`tests/test_fmv_open.py`](tests/test_fmv_open.py), [`tests/test_fmv_close.py`](tests/test_fmv_close.py), [`tests/test_fmv_playback.py`](tests/test_fmv_playback.py), [`tests/test_fmv_audio.py`](tests/test_fmv_audio.py), [`tests/test_fmv_corrupt.py`](tests/test_fmv_corrupt.py), [`tests/fmvhelp.py`](tests/fmvhelp.py).
+Split by behaviour across [`tests/test_fmv_open.py`](tests/test_fmv_open.py), [`tests/test_fmv_close.py`](tests/test_fmv_close.py), [`tests/test_fmv_playback.py`](tests/test_fmv_playback.py), [`tests/test_fmv_audio.py`](tests/test_fmv_audio.py), [`tests/test_fmv_corrupt.py`](tests/test_fmv_corrupt.py), [`tests/test_fmv_watch.py`](tests/test_fmv_watch.py), [`tests/fmvhelp.py`](tests/fmvhelp.py), [`tests/watchhelp.py`](tests/watchhelp.py).
 
 Exercise the library as compiled C, against a stub of the hardware.
 

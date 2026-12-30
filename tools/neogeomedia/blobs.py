@@ -27,7 +27,7 @@ def fix_palette_blob() -> bytes:
     return b"".join(word.to_bytes(WORD_BYTES, "big") for word in fixtiles.palette_words())
 
 
-def _sidecar(source: Path, explicit: Path | None) -> Path | None:
+def sidecar_of(source: Path, explicit: Path | None) -> Path | None:
     if explicit is None:
         return srt.sidecar_for(source)
     sidecar = Path(explicit)
@@ -50,15 +50,17 @@ def _windowed(cues: list[srt.Cue], start: float, duration: float) -> list[srt.Cu
     ]
 
 
-def subtitle_blob(*, source: Path, explicit: Path | None, start: float, duration: float) -> bytes:
-    sidecar = _sidecar(source, explicit)
+def subtitles_for(
+    *, source: Path, explicit: Path | None, start: float, duration: float
+) -> subtitles.Subtitles:
+    sidecar = sidecar_of(source, explicit)
     if sidecar is None:
-        return b""
+        return subtitles.NONE
     cues = srt.parse(sidecar.read_text(encoding="utf-8", errors="replace"))
-    return subtitles.encode(_windowed(cues, start, duration), fps=FPS)
+    return subtitles.draw(_windowed(cues, start, duration), fps=FPS)
 
 
-def cart_payload(baked: Path, result: encode.EncodeResult, subtitle: bytes) -> Payload:
+def cart_payload(baked: Path, result: encode.EncodeResult, spoken: subtitles.Subtitles) -> Payload:
     c1, c2 = result.dictionary.rom_images(pad_to=result.dictionary.payload_bytes())
     return {
         "c1": (baked / "c1.bin", c1),
@@ -68,8 +70,8 @@ def cart_payload(baked: Path, result: encode.EncodeResult, subtitle: bytes) -> P
         "keyframes": (baked / "keyframes.bin", result.stream.keyframe_blob()),
         "palettes": (baked / "palettes.bin", palette_blob(result)),
         "epochs": (baked / "epochs.bin", epoch_blob(result)),
-        "subtitles": (baked / "subtitles.bin", subtitle),
-        "fix": (baked / "fix.s1", fixtiles.build_rom(pad_to=S_ROM_BYTES)),
+        "subtitles": (baked / "subtitles.bin", spoken.blob),
+        "fix": (baked / "fix.s1", fixtiles.build_rom(pad_to=S_ROM_BYTES, extra=spoken.tiles)),
         "fixpal": (baked / "fixpal.bin", fix_palette_blob()),
     }
 

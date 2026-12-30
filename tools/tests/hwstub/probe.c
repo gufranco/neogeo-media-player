@@ -10,6 +10,8 @@ fmv_test_machine fmv_test_hw;
 void fmv_test_reset(void)
 {
     memset(&fmv_test_hw, 0, sizeof(fmv_test_hw));
+    fmv_test_hw.pad = 0xFF;
+    fmv_test_hw.status_b = 0xFF;
 }
 
 void fmv_test_set_bank_window(const uint8_t *window)
@@ -22,6 +24,15 @@ void fmv_test_set_pad(uint8_t pad, uint8_t status_b)
     fmv_test_hw.pad = pad;
     fmv_test_hw.status_b = status_b;
 }
+
+void fmv_test_set_pad_at(uint16_t field, uint8_t pad, uint8_t status_b)
+{
+    fmv_test_hw.press_at = field;
+    fmv_test_hw.next_pad = pad;
+    fmv_test_hw.next_status_b = status_b;
+}
+
+void fmv_test_lose_blank(uint8_t lost) { fmv_test_hw.blank_lost = lost; }
 
 uint16_t fmv_test_lspc_mode(void) { return fmv_test_hw.lspc_mode; }
 

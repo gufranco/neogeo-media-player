@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Final
 
 from fmvcore import arguments, condition, ffmpeg
+from fmvcore.request import BadRequestError, Span, probed, span_of
 
-from neogeomedia import content, epochs, frames, limits, quality
+from neogeomedia import content, epochs, frames, limits, palettes, quality, stream
 
 DEFAULT_PALETTE_COUNT: Final = 240
 DEFAULT_BASE_BANK: Final = 16
+BACKDROP_BANKS: Final = 1
 DEFAULT_KEYFRAME_INTERVAL: Final = 90
 DEFAULT_TOLERANCE: Final = 0.00003
 DEFAULT_SCENE_CUT_RATIO: Final = 0.90
@@ -106,6 +108,28 @@ def _add_picture_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def palettes_for(args: argparse.Namespace) -> int:
+    asked = int(args.palette_count)
+    if (args.rows, args.columns) == (stream.GRID_ROWS, stream.GRID_COLS):
+        return asked
+    return min(asked, palettes.CRAM_BANKS - BACKDROP_BANKS - int(args.base_bank))
+
+
+def add_size_args(parser: argparse.ArgumentParser, *, rows: int | None, cols: int | None) -> None:
+    parser.add_argument(
+        "--rows",
+        type=arguments.count(low=1, high=stream.GRID_ROWS, name="--rows"),
+        default=rows,
+        help=f"picture height in 16-pixel cells. Default: {stream.GRID_ROWS}, the whole screen",
+    )
+    parser.add_argument(
+        "--columns",
+        type=arguments.count(low=1, high=stream.GRID_COLS, name="--columns"),
+        default=cols,
+        help=f"picture width in 16-pixel cells. Default: {stream.GRID_COLS}, the whole screen",
+    )
+
+
 def _add_colour_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--dither",
@@ -141,10 +165,19 @@ def _add_budget_args(parser: argparse.ArgumentParser) -> None:
         default=None,
     )
     parser.add_argument(
+        "--max-tiles",
+        type=arguments.count(low=1, high=limits.MAX_TILES, name="--max-tiles"),
+        default=limits.MAX_TILES,
+        help="tiles the character ROM may hold; a film that needs more is refused",
+    )
+    parser.add_argument(
         "--stop-when-over-budget",
         action="store_true",
         help="abandon the bake once it cannot finish, instead of encoding the rest",
     )
+
+
+def _add_layout_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--palette-count",
         type=arguments.count(low=1, high=limits.MAX_PALETTES, name="--palette-count"),
@@ -209,8 +242,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     _add_source_args(parser)
     _add_audio_args(parser)
     _add_picture_args(parser)
+    add_size_args(parser, rows=stream.GRID_ROWS, cols=stream.GRID_COLS)
     _add_colour_args(parser)
     _add_budget_args(parser)
+    _add_layout_args(parser)
     _add_encoder_args(parser)
     _add_output_args(parser)
     return parser.parse_args(argv)
@@ -225,18 +260,20 @@ def audio_conditioning_from(args: argparse.Namespace) -> condition.Conditioning:
     )
 
 
-def resolve_duration(args: argparse.Namespace) -> float:
-    if args.duration is not None:
-        return float(args.duration)
-    return max(0.0, ffmpeg.probe(args.source).duration - float(args.start))
+def resolve_span(args: argparse.Namespace) -> Span:
+    length = probed(args.source).duration
+    return span_of(length, start=float(args.start), duration=args.duration)
 
 
 def resolve_quality(args: argparse.Namespace) -> quality.Tier | None:
     if args.quality is None:
         return None
     if args.quality == "auto":
-        raise SystemExit(_AUTO_REFUSAL)
-    return quality.tier_by_name(args.quality)
+        raise BadRequestError(_AUTO_REFUSAL)
+    try:
+        return quality.tier_by_name(args.quality)
+    except ValueError as error:
+        raise BadRequestError(str(error)) from error
 
 
 def pick[Knob: (int, float)](
@@ -263,7 +300,7 @@ def resolve_frame_hold(args: argparse.Namespace, tier: quality.Tier | None) -> i
             f"{float(source_fps):.1f} fps, so it drops no source frame and saves no tiles. "
             f"Use a hold of {int(float(frames.VBLANK_FPS) // float(source_fps)) + 1} or more."
         )
-        raise SystemExit(msg)
+        raise BadRequestError(msg)
     return hold
 
 

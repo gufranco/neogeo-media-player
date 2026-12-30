@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from neogeomedia import bake
 
@@ -15,6 +18,18 @@ def lavfi_clip(path: Path, *sources: str, extra: tuple[str, ...] = ()) -> Path:
     command = ["ffmpeg", "-v", "error", "-y", *inputs, *extra, "-pix_fmt", "yuv420p", str(path)]
     subprocess.run(command, check=True)
     return path
+
+
+def break_ffmpeg(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    broken = folder / "ffmpeg"
+    broken.write_text("#!/bin/sh\nexit 1\n")
+    broken.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+
+
+def noisy_clip(path: Path) -> Path:
+    grain = "nullsrc=size=320x240:rate=60:duration=0.6,geq=random(1)*255:128:128"
+    return lavfi_clip(path, grain, extra=("-qp", "0"))
 
 
 def tone_clip(path: Path) -> Path:
@@ -46,6 +61,8 @@ def small_argv(source: Path, build_dir: Path, *extra: str, duration: str = "0.2"
         duration,
         "--build-dir",
         str(build_dir),
+        "--report-json",
+        str(build_dir / "report.json"),
         *SMALL_FLAGS,
         *extra,
     ]

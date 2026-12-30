@@ -8,7 +8,7 @@ from typing import Final
 
 import numpy as np
 import numpy.typing as npt
-from fmvcore import condition, ffmpeg, sound
+from fmvcore import condition, ffmpeg, sound, video
 
 from neogeomedia import adpcmb, frames, restarts
 
@@ -23,6 +23,10 @@ NO_CONDITIONING: Final = condition.Conditioning()
 class Voice:
     path: Path | None
     pages: Fraction
+    encoded: adpcmb.EncodedAudio | None = None
+
+
+SILENCE: Final = Voice(path=None, pages=Fraction(0))
 
 
 def decode_audio(
@@ -63,6 +67,13 @@ def write_audio_params(build_dir: Path, encoded: adpcmb.EncodedAudio) -> Path:
     return path
 
 
+def add_to_preview(preview: Path, voice: Voice) -> None:
+    if voice.encoded is None or video.is_still(preview):
+        return
+    heard = adpcmb.decode(voice.encoded.payload, sample_count=voice.encoded.sample_count)
+    video.add_sound(preview, heard, rate=round(adpcmb.rate_for(voice.encoded.delta_n)))
+
+
 def bake_voice(
     *,
     source: Path,
@@ -76,7 +87,7 @@ def bake_voice(
 ) -> Voice:
     samples = decode_audio(source, start, duration, rate_hz)
     if not samples.size:
-        return Voice(path=None, pages=Fraction(0))
+        return SILENCE
     samples = condition.condition_int16(samples, rate_hz=rate_hz, settings=conditioning)
     pages = audio_pages_per_frame(adpcmb.delta_n_for(rate_hz))
     fresh = restarts.restart_samples(
@@ -89,4 +100,4 @@ def bake_voice(
     path = baked / VOICE_FILE
     path.write_bytes(voice)
     write_audio_params(build_dir, encoded)
-    return Voice(path=path, pages=pages)
+    return Voice(path=path, pages=pages, encoded=encoded)

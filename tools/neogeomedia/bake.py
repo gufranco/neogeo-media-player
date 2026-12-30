@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
-from dataclasses import dataclass, field
-from fractions import Fraction
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Final, TypedDict
+from typing import Final, TypedDict
 
 import numpy as np
 import numpy.typing as npt
-from fmvcore import condition, ffmpeg, source
+from fmvcore import ffmpeg
+from fmvcore import request as asked_for
+from fmvcore.exits import Exit
 from fmvcore.traits import Traits, traits_of
 
 from neogeomedia import (
@@ -21,8 +23,8 @@ from neogeomedia import (
     crom,
     encode,
     epochs,
+    fixtiles,
     frames,
-    limits,
     neocolor,
     preview,
     quality,
@@ -31,46 +33,25 @@ from neogeomedia import (
 )
 from neogeomedia import stream as stream_mod
 from neogeomedia.encodeoptions import EncodeOptions
+from neogeomedia.outcome import BakeOutcome, BakeRequest, facts, self_tier_name
 from neogeomedia.palettes import DEFAULT_CHROMA_WEIGHT
+from neogeomedia.subtitles import Subtitles
 
-SECONDS_PER_MINUTE: Final = 60.0
-OVERRAN: Final = 4
-TIER_NAME_CHARS: Final = 8
+OVERRAN: Final = Exit.DOES_NOT_FIT
 
 
 @dataclass(frozen=True, slots=True)
-class BakeRequest:
-    source: Path
-    start: float
-    duration: float
-    build_dir: Path
-    palette_count: int = bakeargs.DEFAULT_PALETTE_COUNT
-    base_bank: int = bakeargs.DEFAULT_BASE_BANK
-    keyframe_interval: int = bakeargs.DEFAULT_KEYFRAME_INTERVAL
-    tolerance: float = bakeargs.DEFAULT_TOLERANCE
-    scene_cut_ratio: float = bakeargs.DEFAULT_SCENE_CUT_RATIO
-    candidates: int = bakeargs.DEFAULT_CANDIDATES
-    allow_flip: bool = False
-    sample_stride: int = 8
-    seed: int = 0
-    preview: Path | None = None
-    denoise: float = 0.0
-    frame_hold: int = 1
-    motion_blur: int = 0
-    motion_masking: float = 0.0
-    dither: float = limits.DEFAULT_DITHER
-    chroma_weight: float = 1.0
-    scene_cut_floor: float = 0.01
-    palette_epoch_seconds: float = 5.0
-    quality: str | None = None
-    tile_budget: int = 0
-    stop_when_over_budget: bool = False
-    open_ended: bool = False
-    audio_rate_hz: float | None = None
-    subtitles: Path | None = None
-    audio: bool = True
-    audio_conditioning: condition.Conditioning = field(default_factory=condition.Conditioning)
-    seek_every: float = limits.SEEK_EVERY_SECONDS
+class Settled:
+    status: Exit
+    outcome: BakeOutcome | None = None
+    wrote: tuple[Path, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CartData:
+    artifacts: dict[str, Path]
+    voice: soundtrack.Voice
+    spoken: Subtitles
 
 
 class TierKnobs(TypedDict):
@@ -82,82 +63,6 @@ class TierKnobs(TypedDict):
     candidates: int
     frame_hold: int
     audio_rate_hz: float
-
-
-@dataclass(frozen=True, slots=True)
-class BakeOutcome:
-    request: BakeRequest
-    result: encode.EncodeResult
-    build_dir: Path
-    artifacts: dict[str, Path] = field(default_factory=dict)
-    bars: source.Bars | None = None
-
-    def report(self) -> dict[str, Any]:
-        seconds = self.result.stats.frames / float(frames.VBLANK_FPS)
-        fps = float(frames.VBLANK_FPS) / self.request.frame_hold
-        head = {
-            "frames": self.result.stats.frames,
-            "seconds": round(seconds, 3),
-            "fps": round(fps, 3),
-        }
-        minutes = seconds / SECONDS_PER_MINUTE
-        return {**head, **self._settings(), **self._sizes(), **self._projections(minutes)}
-
-    def _settings(self) -> dict[str, Any]:
-        request = self.request
-        return {
-            "denoise": request.denoise,
-            "frame_hold": request.frame_hold,
-            "motion_blur": request.motion_blur,
-            "motion_masking": request.motion_masking,
-            "dither": request.dither,
-            "chroma_weight": request.chroma_weight,
-            "scene_cut_floor": request.scene_cut_floor,
-            "palette_epoch_seconds": request.palette_epoch_seconds,
-            "palette_epochs": len(self.result.palette_sets),
-            "has_audio": "voice" in self.artifacts,
-            "audio_conditioning": _conditioning_report(request.audio_conditioning),
-            "tile_budget": request.tile_budget,
-            "bars": list(self.bars) if self.bars is not None else None,
-        }
-
-    def _sizes(self) -> dict[str, Any]:
-        stats = self.result.stats
-        return {
-            "tile_count": stats.tile_count,
-            "dictionary_full": stats.dictionary_full,
-            "crom_payload_bytes": stats.crom_payload_bytes,
-            "crom_rom_bytes": stats.crom_rom_bytes,
-            "bytes": stats.stream_bytes,
-            "stream_rom_bytes": stats.stream_rom_bytes,
-            "keyframe_bytes": stats.keyframe_bytes,
-            "delta_bytes": stats.delta_bytes,
-            "index_bytes": stats.index_bytes,
-            "keyframe_count": stats.keyframe_count,
-            "banks": self.result.stream.bank_count(),
-            "max_updates": stats.max_updates,
-            "mean_updates": round(stats.mean_updates, 2),
-            "mean_error": stats.mean_error,
-            "peak_tolerance": stats.peak_tolerance,
-            "budget_exceeded": stats.budget_exceeded,
-            "truncated": stats.truncated,
-            "rate_control_exhausted": stats.rate_control_exhausted,
-            "displayed_error": stats.displayed_error,
-            "blurred_error": stats.blurred_error,
-        }
-
-    def _projections(self, minutes: float) -> dict[str, Any]:
-        crom_per_minute = self.result.stats.crom_payload_bytes / minutes
-        stream_per_minute = self.result.stats.stream_bytes / minutes
-        return {
-            "projected_crom_bytes_per_minute": round(crom_per_minute),
-            "projected_stream_bytes_per_minute": round(stream_per_minute),
-            "projected_minutes_per_crom_bank": round(codegen.CROM_BANK_BYTES / crom_per_minute, 2),
-        }
-
-
-def self_tier_name(request: BakeRequest) -> str:
-    return (request.quality or "custom").upper()[:TIER_NAME_CHARS]
 
 
 def write_movie_bundle(target: Path, outcome: BakeOutcome) -> bundle.BundleLayout:
@@ -176,6 +81,7 @@ def write_movie_bundle(target: Path, outcome: BakeOutcome) -> bundle.BundleLayou
             first_sprite=stream_mod.FIRST_SPRITE,
             frames=stats.frames,
             version=codegen.baker_version(),
+            cols=outcome.request.cols,
         ),
     )
 
@@ -183,10 +89,13 @@ def write_movie_bundle(target: Path, outcome: BakeOutcome) -> bundle.BundleLayou
 def _palette_sample(
     request: BakeRequest, traits: Traits
 ) -> tuple[list[epochs.EpochSample] | None, npt.NDArray[np.uint16]]:
+    width, height = request.size
     sample_clip = frames.sample(
         request.source,
         start=request.start,
         duration=request.duration,
+        target_width=width,
+        target_height=height,
         stride=max(1, request.sample_stride),
         denoise=request.denoise,
         motion_blur=request.motion_blur,
@@ -209,6 +118,9 @@ def _palette_sample(
 
 def _encode_options(request: BakeRequest) -> EncodeOptions:
     return EncodeOptions(
+        rows=request.rows,
+        cols=request.cols,
+        dictionary_capacity=request.max_tiles,
         palette_count=request.palette_count,
         base_bank=request.base_bank,
         keyframe_interval=request.keyframe_interval,
@@ -233,11 +145,14 @@ def _encode_options(request: BakeRequest) -> EncodeOptions:
 def _encode(request: BakeRequest, traits: Traits) -> encode.EncodeResult:
     epoch_samples, sample_tiles = _palette_sample(request, traits)
     total = frames.frame_count(seconds=request.duration)
-    writer = preview.open_writer(request.preview, total) if request.preview else None
+    size = width, height = request.size
+    writer = preview.open_writer(request.preview, total, size) if request.preview else None
     chunks = frames.stream(
         request.source,
         start=request.start,
         duration=request.duration,
+        target_width=width,
+        target_height=height,
         denoise=request.denoise,
         motion_blur=request.motion_blur,
         traits=traits,
@@ -253,15 +168,6 @@ def _encode(request: BakeRequest, traits: Traits) -> encode.EncodeResult:
     if writer:
         writer.close()
     return result
-
-
-def _conditioning_report(settings: condition.Conditioning) -> dict[str, bool]:
-    return {
-        "remove_dc": settings.remove_dc,
-        "compress": settings.compress,
-        "normalize": settings.normalize,
-        "soft_clip": settings.soft_clip,
-    }
 
 
 def _audio_rate(request: BakeRequest) -> float:
@@ -286,7 +192,7 @@ def _bake_voice(
     request: BakeRequest, baked: Path, rate_hz: float, landings: list[int]
 ) -> soundtrack.Voice:
     if not request.audio:
-        return soundtrack.Voice(path=None, pages=Fraction(0))
+        return soundtrack.SILENCE
     return soundtrack.bake_voice(
         source=request.source,
         start=request.start,
@@ -299,16 +205,16 @@ def _bake_voice(
     )
 
 
-def _write_cart_data(request: BakeRequest, result: encode.EncodeResult) -> dict[str, Path]:
+def _write_cart_data(request: BakeRequest, result: encode.EncodeResult) -> CartData:
     baked = request.build_dir / "baked"
     baked.mkdir(parents=True, exist_ok=True)
-    subtitle = blobs.subtitle_blob(
+    spoken = blobs.subtitles_for(
         source=request.source,
         explicit=request.subtitles,
         start=request.start,
         duration=request.duration,
     )
-    artifacts = blobs.write_payload(blobs.cart_payload(baked, result, subtitle))
+    artifacts = blobs.write_payload(blobs.cart_payload(baked, result, spoken))
     rate_hz = _audio_rate(request)
     voice = _bake_voice(request, baked, rate_hz, _landings(request, result))
     voiced = artifacts if voice.path is None else {**artifacts, "voice": voice.path}
@@ -319,26 +225,34 @@ def _write_cart_data(request: BakeRequest, result: encode.EncodeResult) -> dict[
         audio_pages=voice.pages,
         audio_hz=rate_hz,
         seek_frames=_seek_frames(request),
+        subtitle_count=spoken.count,
+        fix_tiles=len(fixtiles.GLYPH_ORDER) + len(spoken.tiles) // fixtiles.TILE_BYTES,
+        rows=request.rows,
+        cols=request.cols,
     )
     asm, header = codegen.write_sources(request.build_dir, voiced, result, settings)
-    return {**voiced, "asm": asm, "header": header}
+    return CartData({**voiced, "asm": asm, "header": header}, voice, spoken)
 
 
 def run(request: BakeRequest) -> BakeOutcome:
     traits = traits_of(request.source, start=request.start, duration=request.duration)
     result = _encode(request, traits)
-    artifacts = _write_cart_data(request, result)
+    data = _write_cart_data(request, result)
     stubs = codegen.write_stream_banks(
-        request.build_dir, artifacts["stream"], result.stream.bank_count()
+        request.build_dir, data.artifacts["stream"], result.stream.bank_count()
     )
     banks = {f"stream_bank{bank}": stub for bank, stub in enumerate(stubs)}
     previewed = {} if request.preview is None else {"preview": request.preview}
+    if request.preview is not None:
+        soundtrack.add_to_preview(request.preview, data.voice)
     return BakeOutcome(
         request=request,
         result=result,
         build_dir=request.build_dir,
-        artifacts={**artifacts, **banks, **previewed},
-        bars=traits.bars,
+        artifacts={**data.artifacts, **banks, **previewed},
+        traits=traits,
+        sidecar=blobs.sidecar_of(request.source, request.subtitles),
+        split_cues=data.spoken.split,
     )
 
 
@@ -382,9 +296,7 @@ def _tier_knobs(args: argparse.Namespace, tier: quality.Tier | None, frame_hold:
     }
 
 
-def _request_from(
-    args: argparse.Namespace, measured: bakeargs.Measured, knobs: TierKnobs
-) -> BakeRequest:
+def _film_from(args: argparse.Namespace) -> BakeRequest:
     return BakeRequest(
         source=args.source,
         start=args.start,
@@ -397,28 +309,34 @@ def _request_from(
         motion_blur=args.motion_blur,
         motion_masking=args.motion_masking,
         dither=args.dither,
+        stop_when_over_budget=args.stop_when_over_budget,
+        open_ended=True,
+        rows=args.rows,
+        cols=args.columns,
+        preview=args.preview,
+        seed=args.seed,
+    )
+
+
+def _request_from(
+    args: argparse.Namespace, measured: bakeargs.Measured, knobs: TierKnobs
+) -> BakeRequest:
+    return replace(
+        _film_from(args),
         scene_cut_floor=measured.scene_cut_floor,
         palette_epoch_seconds=measured.palette_epoch_seconds,
-        stop_when_over_budget=args.stop_when_over_budget,
-        open_ended=args.open_ended,
-        palette_count=args.palette_count,
+        max_tiles=args.max_tiles,
+        palette_count=bakeargs.palettes_for(args),
         base_bank=args.base_bank,
         keyframe_interval=args.keyframe_interval,
         scene_cut_ratio=args.scene_cut_ratio,
         allow_flip=args.flip,
         sample_stride=measured.sample_stride,
-        seed=args.seed,
-        preview=args.preview,
         **knobs,
     )
 
 
 def _refusal(args: argparse.Namespace, report: dict[str, object]) -> str:
-    if not (report["dictionary_full"] or report["budget_exceeded"]):
-        return (
-            f"the film ends {report['seconds']} seconds in, short of the {args.duration:g} "
-            "asked for. Leave --duration out to bake to the film's end."
-        )
     return (
         f"the dictionary ran out at tier '{args.quality}': "
         f"{report['tile_count']} tiles with the film unfinished. "
@@ -428,30 +346,68 @@ def _refusal(args: argparse.Namespace, report: dict[str, object]) -> str:
     )
 
 
-def _finish(args: argparse.Namespace, outcome: BakeOutcome) -> int:
+def _announce(outcome: BakeOutcome) -> None:
+    asked = frames.frame_count(seconds=outcome.request.duration)
+    if asked - outcome.result.stats.frames > frames.MAX_SHORTFALL:
+        reached = outcome.request.start + outcome.seconds
+        print(
+            f"the picture ends at {reached:.1f} s, so this bakes {outcome.seconds:.1f} seconds",
+            file=sys.stderr,
+        )
+    said = asked_for.announcements(
+        outcome.traits, sidecar=outcome.sidecar, split_cues=outcome.split_cues
+    )
+    for line in said:
+        print(line, file=sys.stderr)
+
+
+def _finish(args: argparse.Namespace, outcome: BakeOutcome) -> Settled:
     report = outcome.report()
-    if _overran(report):
-        print(_refusal(args, report), file=sys.stderr)
-    if args.bundle is not None and not _overran(report):
-        layout = write_movie_bundle(args.bundle, outcome)
-        print(f"wrote a drop-in bundle to {layout.root}", file=sys.stderr)
+    wrote = [] if args.preview is None else [args.preview]
     if args.report_json is not None:
         args.report_json.parent.mkdir(parents=True, exist_ok=True)
         args.report_json.write_text(json.dumps(report, indent=2))
-    print(json.dumps(report, indent=2))
-    return OVERRAN if _overran(report) else 0
+        wrote.append(args.report_json)
+    if _overran(report):
+        print(_refusal(args, report), file=sys.stderr)
+        return Settled(OVERRAN, outcome)
+    _announce(outcome)
+    if args.bundle is not None:
+        wrote.append(write_movie_bundle(args.bundle, outcome).root)
+    return Settled(Exit.DONE, outcome, tuple(wrote))
+
+
+def run_from(argv: list[str]) -> Settled:
+    args = bakeargs.parse_args(argv)
+    asked_for.check_files(args.source, args.subtitles)
+    span = bakeargs.resolve_span(args)
+    if span.note is not None:
+        print(span.note, file=sys.stderr)
+    args.duration = span.seconds
+    _announce_silence(args.source, silent=args.silent)
+    tier = bakeargs.resolve_quality(args)
+    frame_hold = bakeargs.resolve_frame_hold(args, tier)
+    measured = bakeargs.measured_settings(args)
+    try:
+        outcome = run(_request_from(args, measured, _tier_knobs(args, tier, frame_hold)))
+    except stream_mod.StreamTooLongError as error:
+        print(error, file=sys.stderr)
+        return Settled(OVERRAN)
+    return _finish(args, outcome)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = bakeargs.parse_args(sys.argv[1:] if argv is None else argv)
-    args.open_ended = args.duration is None
-    args.duration = bakeargs.resolve_duration(args)
-    _announce_silence(args.source, silent=args.silent)
-    tier = bakeargs.resolve_quality(args)
-    measured = bakeargs.measured_settings(args)
-    frame_hold = bakeargs.resolve_frame_hold(args, tier)
-    outcome = run(_request_from(args, measured, _tier_knobs(args, tier, frame_hold)))
-    return _finish(args, outcome)
+    try:
+        settled = run_from(sys.argv[1:] if argv is None else argv)
+    except asked_for.BadRequestError as error:
+        print(error, file=sys.stderr)
+        return Exit.BAD_REQUEST
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        print(f"a tool failed: {error}", file=sys.stderr)
+        return Exit.TOOL_FAILED
+    if settled.outcome is not None and settled.status == Exit.DONE:
+        asked_for.say(asked_for.summary(facts(settled.outcome, settled.wrote)))
+    return settled.status
 
 
 if __name__ == "__main__":

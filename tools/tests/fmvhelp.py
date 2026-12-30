@@ -34,6 +34,7 @@ FMV_FIX_BOARD = 1
 FMV_FINISHED = 0
 FMV_SKIPPED = 1
 FMV_CORRUPT = 2
+FMV_REFUSED = 3
 FMV_PAD_A = 0x10
 FMV_START = 0x01
 SOUND_PLAY = 0x50
@@ -78,8 +79,24 @@ class Options(ctypes.Structure):
         ("skip_pad", ctypes.c_uint8),
         ("skip_start", ctypes.c_uint8),
         ("audio", ctypes.c_uint8),
+        ("subtitles", ctypes.c_uint8),
+        ("menu", ctypes.c_uint8),
+        ("loop", ctypes.c_uint8),
         ("skip", SKIP_FN),
         ("skip_user", ctypes.c_void_p),
+    ]
+
+
+class Facts(ctypes.Structure):
+    _fields_ = [
+        ("quality", ctypes.c_char_p),
+        ("tiles", ctypes.c_uint32),
+        ("audio_hz", ctypes.c_uint32),
+        ("image_width", ctypes.c_uint16),
+        ("image_height", ctypes.c_uint16),
+        ("frame_hold", ctypes.c_uint16),
+        ("chroma_percent", ctypes.c_uint16),
+        ("crom_percent", ctypes.c_uint16),
     ]
 
 
@@ -90,6 +107,8 @@ class Movie(ctypes.Structure):
         ("palettes", ctypes.c_void_p),
         ("epochs", ctypes.c_void_p),
         ("subtitles", ctypes.c_void_p),
+        ("text_palette", ctypes.c_void_p),
+        ("facts", ctypes.POINTER(Facts)),
         ("stream_base", ctypes.c_uint32),
         ("frames", ctypes.c_uint32),
         ("keyframe_count", ctypes.c_uint32),
@@ -97,6 +116,7 @@ class Movie(ctypes.Structure):
         ("fps_den", ctypes.c_uint32),
         ("audio_page_num", ctypes.c_uint32),
         ("audio_page_den", ctypes.c_uint32),
+        ("seek_frames", ctypes.c_uint32),
         ("epoch_count", ctypes.c_uint16),
         ("epoch_palettes", ctypes.c_uint16),
         ("epoch_slice", ctypes.c_uint16),
@@ -106,9 +126,10 @@ class Movie(ctypes.Structure):
         ("grid_rows", ctypes.c_uint16),
         ("max_updates", ctypes.c_uint16),
         ("subtitle_count", ctypes.c_uint16),
-        ("subtitle_columns", ctypes.c_uint16),
-        ("subtitle_lines", ctypes.c_uint16),
     ]
+
+
+FACTS = Facts(b"Q17", 5000, 18500, 320, 224, 2, 100, 3)
 
 
 def _stage(root: Path) -> Path:
@@ -122,12 +143,10 @@ def _stage(root: Path) -> Path:
 
 
 def _compile_command(compiler: str, staged: Path, library: Path, *, audio: bool) -> list[str]:
-    sources = [staged / "fmv.c", staged / "guard.c", staged / "timeline.c", staged / "probe.c"]
+    left_out = set() if audio else {"fmv_audio.c", "fmv_menu.c", "fmv_watch.c"}
+    sources = [path for path in sorted(staged.glob("*.c")) if path.name not in left_out]
     flags = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", f"-I{staged}"]
-    if audio:
-        sources.append(staged / "fmv_audio.c")
-    else:
-        flags.append("-DFMV_NO_AUDIO")
+    flags.append("-DFMV_MENU" if audio else "-DFMV_NO_AUDIO")
     return [compiler, *flags, *(str(path) for path in sources), "-o", str(library)]
 
 
@@ -137,6 +156,8 @@ def _declare_results(loaded: Any) -> Any:
     loaded.fmv_ended.restype = ctypes.c_int
     loaded.fmv_last_updates.restype = ctypes.c_uint16
     loaded.fmv_play.restype = ctypes.c_int
+    if hasattr(loaded, "fmv_watch"):
+        loaded.fmv_watch.restype = ctypes.c_int
     loaded.fmv_faulted.restype = ctypes.c_int
     loaded.fmv_test_player_frame.restype = ctypes.c_uint32
     for names, result in (
@@ -180,6 +201,11 @@ def _palette_buffer() -> ctypes.Array[ctypes.c_uint8]:
     return palettes
 
 
+def text_palette() -> ctypes.Array[ctypes.c_uint8]:
+    packed = struct.pack(f"={PALETTE_WORDS}H", *(0x4000 | word for word in range(PALETTE_WORDS)))
+    return (ctypes.c_uint8 * len(packed)).from_buffer_copy(packed)
+
+
 def _layout() -> dict[str, int]:
     return {
         "stream_base": 0,
@@ -198,8 +224,7 @@ def _layout() -> dict[str, int]:
         "grid_rows": GRID_ROWS,
         "max_updates": GRID_ROWS,
         "subtitle_count": 0,
-        "subtitle_columns": 40,
-        "subtitle_lines": 2,
+        "seek_frames": 1,
     }
 
 
@@ -214,9 +239,10 @@ def movie_for(library: Any) -> Movie:
         "palettes": _palette_buffer(),
         "epochs": _words(0),
         "subtitles": (ctypes.c_uint8 * 4)(),
+        "text_palette": text_palette(),
     }
     pointers = {name: ctypes.cast(buffer, ctypes.c_void_p) for name, buffer in buffers.items()}
-    value = Movie(**pointers, **_layout())
+    value = Movie(**pointers, **_layout(), facts=ctypes.pointer(FACTS))
     value._keepalive = (*buffers.values(), stream)
     return value
 

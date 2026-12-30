@@ -20,6 +20,16 @@ LIBRARY_SOURCES: Final = (
     "fmv.c",
     "fmv_audio.h",
     "fmv_audio.c",
+    "fmv_glyphs.h",
+    "fmv_menu.h",
+    "fmv_menu.c",
+    "fmv_play.h",
+    "fmv_play.c",
+    "fmv_subtitles.h",
+    "fmv_subtitles.c",
+    "fmv_text.h",
+    "fmv_watch.h",
+    "fmv_watch.c",
     "guard.h",
     "guard.c",
     "hw.h",
@@ -91,6 +101,7 @@ class MovieFigures:
     first_sprite: int
     frames: int
     version: tuple[int, int]
+    cols: int = stream_mod.GRID_COLS
 
 
 def _make_dirs(target: Path) -> tuple[Path, Path]:
@@ -153,7 +164,7 @@ def _fields(figures: MovieFigures, voice: list[Path]) -> dict[str, object]:
         "free_tiles": (figures.crom_size - figures.crom_payload) // crom.TILE_BYTES_PER_ROM,
         "palette_base": figures.palette_base,
         "first_sprite": figures.first_sprite,
-        "last_sprite": figures.first_sprite + stream_mod.GRID_COLS - 1,
+        "last_sprite": figures.first_sprite + figures.cols - 1,
         "frames": figures.frames,
         "audio": "yes" if voice else "no",
     }

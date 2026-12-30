@@ -66,11 +66,17 @@ CFLAGS=(
     -I"$GENERATED"
     -Isrc/fmv -Isrc/player -I"$BAKED"
     -std=c99 -fomit-frame-pointer -O2 -g
-    -Wall -Wextra -Werror
+    -Wall -Wextra -Werror -DFMV_MENU
 )
+UNITS=(
+    fmv/fmv fmv/fmv_audio fmv/fmv_menu fmv/fmv_play fmv/fmv_subtitles
+    fmv/fmv_watch fmv/guard fmv/timeline player/main
+)
+OBJECTS=()
 
-for unit in fmv/fmv fmv/fmv_audio fmv/guard fmv/timeline player/main player/menu; do
+for unit in "${UNITS[@]}"; do
     name="$(basename "$unit")"
+    OBJECTS+=("$BUILD/$name.o")
     echo "CC src/$unit.c"
     retry_build m68k-neogeo-elf-gcc "${CFLAGS[@]}" -c "src/$unit.c" -o "$BUILD/$name.o"
 done
@@ -80,9 +86,9 @@ retry_build m68k-neogeo-elf-gcc "${CFLAGS[@]}" -c "$GENERATED/movie_data_value.c
 
 echo "CHECK VRAM write spacing"
 DISASSEMBLIES=()
-for name in main menu fmv guard timeline fmv_audio; do
-    m68k-neogeo-elf-objdump -dr "$BUILD/$name.o" > "$BUILD/$name.o.dis"
-    DISASSEMBLIES+=("$BUILD/$name.o.dis")
+for object in "${OBJECTS[@]}"; do
+    m68k-neogeo-elf-objdump -dr "$object" > "$object.dis"
+    DISASSEMBLIES+=("$object.dis")
 done
 PYTHONPATH=fmv-core-python python3 tools/scripts/check_vram_timing.py "${DISASSEMBLIES[@]}"
 
@@ -107,8 +113,7 @@ if [[ $((STREAM_FIRST_BANK + STREAM_BANKS)) -gt "$BANK_LIMIT" ]]; then
 fi
 
 COMMON_OBJECTS=(
-    "$BUILD/main.o" "$BUILD/menu.o" "$BUILD/fmv.o" "$BUILD/fmv_audio.o" "$BUILD/guard.o"
-    "$BUILD/timeline.o" "$BUILD/movie_data_value.o" "$BUILD/movie_data.o"
+    "${OBJECTS[@]}" "$BUILD/movie_data_value.o" "$BUILD/movie_data.o"
 )
 BANK_IMAGES=()
 

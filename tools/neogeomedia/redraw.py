@@ -5,7 +5,7 @@ import numpy.typing as npt
 
 from neogeomedia import palettes
 from neogeomedia.encodeoptions import EncodeOptions
-from neogeomedia.screen import GRID_COLS, GRID_ROWS, Screen
+from neogeomedia.screen import Screen
 
 
 def movement(
@@ -63,10 +63,7 @@ def select_targets(
     tolerance: float,
 ) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.bool_]]:
     if keyframe:
-        return (
-            np.ones((GRID_ROWS, GRID_COLS), dtype=bool),
-            np.zeros((GRID_ROWS, GRID_COLS), dtype=bool),
-        )
+        return np.ones_like(changed), np.zeros_like(changed)
     targets = changed | pending
     if tolerance <= 0.0 or not targets.any():
         return targets, np.zeros_like(targets)

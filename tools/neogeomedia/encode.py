@@ -67,19 +67,18 @@ class Incoming:
 
 
 def to_tiles(frame_colors: npt.NDArray[np.uint16]) -> npt.NDArray[np.uint16]:
-    count = frame_colors.shape[0]
-    return frame_colors.reshape(count, GRID_ROWS, TILE_PX, GRID_COLS, TILE_PX).transpose(
-        0, 1, 3, 2, 4
-    )
+    count, height, width = frame_colors.shape
+    cells = (count, height // TILE_PX, TILE_PX, width // TILE_PX, TILE_PX)
+    return frame_colors.reshape(cells).transpose(0, 1, 3, 2, 4)
 
 
 def _moved(
     current: npt.NDArray[np.uint8], previous: npt.NDArray[np.uint8]
 ) -> npt.NDArray[np.bool_]:
     apart = (current != previous).any(axis=2)
-    moved: npt.NDArray[np.bool_] = apart.reshape(GRID_ROWS, TILE_PX, GRID_COLS, TILE_PX).any(
-        axis=(1, 3)
-    )
+    height, width = apart.shape
+    cells = apart.reshape(height // TILE_PX, TILE_PX, width // TILE_PX, TILE_PX)
+    moved: npt.NDArray[np.bool_] = cells.any(axis=(1, 3))
     return moved
 
 
@@ -99,12 +98,13 @@ def _tile_frames(
             yield Incoming(rgb=chunk[index], tiles=grids[index])
 
 
-def _validate(clip: npt.NDArray[np.uint8]) -> None:
+def _validate(clip: npt.NDArray[np.uint8], options: EncodeOptions) -> None:
     if clip.shape[0] == 0:
         msg = "cannot encode an empty clip"
         raise ValueError(msg)
-    if clip.shape[1:] != (FRAME_HEIGHT, FRAME_WIDTH, 3):
-        msg = f"frames must be 320x224 RGB, got {clip.shape[1:]}"
+    height, width = options.rows * TILE_PX, options.cols * TILE_PX
+    if clip.shape[1:] != (height, width, 3):
+        msg = f"frames must be {width}x{height} RGB, got {clip.shape[1:]}"
         raise ValueError(msg)
 
 
@@ -126,7 +126,7 @@ class _Totals:
 
 
 def encode(clip: npt.NDArray[np.uint8], options: EncodeOptions) -> EncodeResult:
-    _validate(clip)
+    _validate(clip, options)
     sample = to_tiles(neocolor.rgb_to_color_index(clip[:: max(1, options.sample_stride)]))
     return encode_stream(
         [clip],
@@ -201,7 +201,8 @@ def _advance_epoch(
 
 def _render_buffer(total_frames: int, options: EncodeOptions) -> npt.NDArray[np.uint16]:
     kept = total_frames if options.collect_rendered else 0
-    return np.zeros((kept, FRAME_HEIGHT, FRAME_WIDTH), dtype=np.uint16)
+    size = (options.rows * TILE_PX, options.cols * TILE_PX)
+    return np.zeros((kept, *size), dtype=np.uint16)
 
 
 def _should_stop(dictionary: TileDictionary, options: EncodeOptions) -> bool:
@@ -256,7 +257,7 @@ class _Encoder:
         self.epoch_starts, self.palette_sets = epochs
         self.epoch = 0
         self.dictionary = _new_dictionary(options)
-        self.screen = Screen(self.palette_sets[0])
+        self.screen = Screen(self.palette_sets[0], rows=options.rows, cols=options.cols)
         self.assigner = _enter_epoch(self.palette_sets[0], 0, self.screen, self.dictionary, options)
         self.movie = stream.MovieStream()
         self.rendered = _render_buffer(total_frames, options)
@@ -265,7 +266,7 @@ class _Encoder:
         self.last_keyframe = -options.keyframe_interval
         self.drawer = drawing.Drawer(self.palette_sets[0], strength=options.dither)
         self.previous: Incoming | None = None
-        self.pending = np.zeros((GRID_ROWS, GRID_COLS), dtype=bool)
+        self.pending = np.zeros((options.rows, options.cols), dtype=bool)
         self.hold = max(1, options.frame_hold)
         self.held: Incoming | None = None
         self.stopped = False
@@ -278,7 +279,7 @@ class _Encoder:
         source = self.held
         before, self.previous = self.previous, source
         if before is None:
-            return source, None, np.ones((GRID_ROWS, GRID_COLS), dtype=bool)
+            return source, None, np.ones_like(self.pending)
         return source, before.tiles, _moved(source.rgb, before.rgb)
 
     def _advance(self, index: int) -> None:

@@ -32,7 +32,7 @@ English | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | [繁�
 
 ```bash
 uv --project tools run python -m neogeomedia.cartridge ~/Movies/my-film.mkv
-# build/neogeomedia.neo
+# build/my-film.neo
 ```
 
 ---
@@ -118,7 +118,7 @@ The whole path runs: preprocessing, the encoder, the quality ladder, the ROM con
 | Picture | 320x224, the whole raster. A source of another shape is cropped to fill it |
 | 68000 player | Working. A build gate disassembles it and fails on any VRAM write pair under the documented minimum |
 | Sound | ADPCM-B on the YM2610, up to 55,555 Hz. `--silent` leaves it out |
-| Subtitles | A SubRip `.srt` named with `--subtitles`, or one beside the source under the same name, drawn on the fix layer, at most two lines of 40 columns. Down switches them off and on |
+| Subtitles | A SubRip `.srt` named with `--subtitles`, or one beside the source under the same name, drawn on the fix layer as white letters with a black edge, at most two lines of 38 columns. A longer one is shown in parts, never cut. Down switches them off and on |
 | Controls | The transport in [Running it](#running-it): play, pause, fast forward, rewind, seek, mute, subtitles, stop and the diagnostics, with a menu that shows for three seconds after any press |
 | Field rate | 59.185 Hz on every board, so a cartridge plays at the same speed in every region |
 | Regression set | Six clips of different kinds baked on every test run |
@@ -141,18 +141,19 @@ feature a console cannot carry says "Not possible" with the hardware reason.
 | Palettes refit as the film changes | Yes, per scene | Yes, per frame, kept while they still fit | Yes, per frame, from 4096 colours |
 | Sound with no added hardware | Yes, ADPCM-B on the YM2610 | Yes, 7.8 kHz samples through the PSG's three tone volumes | Yes, 7.8 kHz samples through the PSG's three tone volumes, in mono |
 | A silent build that gives sound's room to the picture | Yes, `--silent`. Sound has its own ROM, so leaving it out frees no picture room | Yes, `--silent` | Yes, `--silent` |
-| Subtitles from a SubRip file | Yes | Yes, burned into the picture, so they cannot be switched off | Yes, burned into the picture, so they cannot be switched off |
-| Play and pause | Yes | Yes. Pause on the console, Start on a Game Gear | Yes, Start |
-| Fast forward and rewind | Yes, forward at 2x, 5x and 10x | Not possible: moving one frame already takes up to 54,000 of a field's 59,736 T-states, so the replay cannot move two; Left and Right jump between seek points instead | Not possible, for the Master System's reason: one frame takes up to 54,000 of a field's 59,736 T-states |
+| Subtitles from a SubRip file | Yes, white letters with a black edge. A subtitle too long for two lines is shown in parts, never cut | Yes, the same letters burned into the picture, so they cannot be switched off. A subtitle too long for two lines is shown in parts, never cut | Yes, the same letters burned into the picture, so they cannot be switched off. A subtitle too long for two lines is shown in parts, never cut |
+| Play and pause | Yes, A. Every other button works while paused, and a jump plays on | Yes, Pause on the console. Every other button works while paused, and a jump plays on | Yes, Start. Every other button works while paused, and a jump plays on |
+| Fast forward and rewind | Yes, forward at 2x, 5x and 10x | Hold Left or Right to travel from seek point to seek point. Showing every frame faster is not possible: moving one frame already takes up to 54,000 of a field's 59,736 T-states, so the replay cannot move two | Hold Left or Right to travel from seek point to seek point. Showing every frame faster is not possible, for the Master System's reason |
 | Seek | Yes, C and D jump between points 10 seconds apart, `--seek-every` to change | Yes, Left and Right jump between points 10 seconds apart, `--seek-every` to change | Yes, Left and Right jump between points 10 seconds apart, `--seek-every` to change |
-| A position bar with elapsed and total time | Yes, for three seconds after any press | Yes, with `--menu`, for three seconds after any press, and while paused. Off by default: it keeps 4 of the film's 32 colours | Yes, with `--menu`, for three seconds after any press, and while paused. Off by default: it keeps 4 of the film's 32 colours |
-| Restart and stop | Yes | Yes | Yes |
+| A position bar with elapsed and total time | Yes, for three seconds after any press, paused or not | Yes, with `--menu`, for three seconds after any press, paused or not. Off by default: it keeps 4 of the film's 32 colours | Yes, with `--menu`, for three seconds after any press, paused or not. Off by default: it keeps 4 of the film's 32 colours |
+| Restart and stop | Yes. B while the film plays starts it again, and Start stops it | Yes. 1 while the film plays starts it again, and 2 stops it | Yes. 1 while the film plays starts it again, and 2 stops it |
 | Sound on and off | Yes | Yes, Up | Yes, Up |
 | The film loops at the end | Yes | Yes | Yes |
 | A diagnostics overlay | Yes, Select | Yes, Down, with `--menu` | Yes, Down, with `--menu` |
 | A fault screen for a corrupt stream | Yes | Yes | Yes |
-| A film inside your own game | Yes, `--bundle` emits a drop-in library | Yes, `--bundle` emits a drop-in library and `examples/cutscene` builds a game from it | Yes, `--bundle` with `--target gg` emits a Game Gear library |
-| A preview of what the console will draw | Yes, a video, or four frames beside their source | Yes, a video, or four frames beside their source | Yes, a video, or four frames beside their source |
+| A film inside your own game | Yes, `--bundle` emits a drop-in library with the film's subtitles and, as an option, the menu. `examples/cutscene` builds a game from it | Yes, `--bundle` emits a drop-in library with the film's subtitles and, as an option, the menu. `examples/cutscene` builds a game from it | Yes, `--bundle` with `--target gg` emits a Game Gear library with the same parts |
+| A preview of what the console will draw | Yes, a video with the sound as the console plays it, or four frames beside their source | Yes, a video with the sound as the console plays it, or four frames beside their source | Yes, a video with the sound as the console plays it, or four frames beside their source |
+| An estimate before baking, and a search for the window that fits best | Yes, `neogeomedia.plan` and `neogeomedia.scout` | Yes, `smsggmedia.plan` and `smsggmedia.scout` | Yes, `smsggmedia.plan` and `smsggmedia.scout` |
 | A write-timing gate on every build | Yes | Yes | Yes |
 | A regression set of films baked on every test run | Yes, six films | Yes, six films | Yes, the same six films baked into the Game Gear window |
 | Run on the original hardware | Yes, AES and MVS | Yes, a Master System and a Game Gear | Planned: the Master System cartridge has run on a Game Gear, the native one has not yet |
@@ -281,60 +282,74 @@ That measures the source, settles the highest quality rung that fits a cartridge
 
 | Path | What it is |
 |:-----|:-----------|
-| `build/neogeomedia.neo` | The cartridge. This is the file a NeoSD or an emulator loads |
-| `build/neogeomedia.zip` | The same ROMs as a MAME software-list archive |
+| `build/my-film.neo` | The cartridge, named after the film. This is the file a NeoSD or an emulator loads |
+| `build/my-film.zip` | The same ROMs as a MAME software-list archive |
 | `build/mame-hash/neogeo.xml` | The software-list entry MAME needs to find that archive |
 | `build/baked/` | Intermediate ROM images, kept so the ROM can be rebuilt without re-baking |
 | `build/report.json` | The bake's figures, written even when the film is refused |
-| `build/preview.mp4` | Only when `--preview` was asked for |
 
 #### Common flags
 
 | Flag | Use |
 |:-----|:----|
-| `--subtitles PATH` | A SubRip `.srt`. Defaults to one beside the source |
-| `--quality search` | The default. Bake down from `q01` until one fits, and remember it |
-| `--quality q17` | Name a rung and skip the measuring |
-| `--denoise 1` | A denoise strength. With the default search it is measured on the film, and `auto` measures it for a named rung too |
-| `--start 90 --duration 300` | Take five minutes starting at 1:30 rather than the whole file |
-| `--preview out.mp4` | Also render what the cartridge will show, for checking by eye: enlarged six times with every pixel kept sharp, in a form every phone and computer plays. A `.mkv` is lossless at the console's size, and a `.png` holds four frames beside their source instead |
-| `--silent` | Leave sound out. Sound has its own ROM, so the picture gains no room |
+| `--start 90 --duration 300` | Take five minutes starting at 1:30 rather than the whole file. A start past the film's end is refused, and a duration past it bakes to the end and says so |
+| `--subtitles PATH` | A SubRip `.srt`. Default: one beside the source under the same name |
 | `--seek-every 10` | Seconds between the points C and D jump to. At least one frame |
+| `--quality search` | The default. Bake down from `q01` until one fits, and remember it |
+| `--quality q17` | Name a rung and skip the search |
+| `--fps 15` | Pictures a second. Default: `auto`, where the quality rung decides |
+| `--rows 10 --columns 16` | A smaller picture, in 16-pixel cells, centred on black. Default: 14 by 20, the whole screen |
 | `--dither 0.5` | Dot strength from 0 to 1. Default: 1, full strength; 0 draws every pixel in its nearest colour and bakes fastest |
-| `--bundle DIR` | A folder to write a drop-in copy of the player library and this film into |
-| `--bake-only` | Stop before the ROM build |
+| `--denoise 1` | A denoise strength. Default: `auto`, measured on the film, also for a named rung |
+| `--silent` | Leave sound out. Sound has its own ROM, so the picture gains no room |
+| `--condition on` | Remove a DC offset, compress, normalize and soft-clip the soundtrack. Default: `off`, because ADPCM-B keeps the film's own dynamics. The Sega players turn it on, because their sound chip has 16 volume steps |
+| `--max-banks 64` | MiB of character ROM the film may take. Default: 128, all of it |
+| `--base-bank 32` | The first of the 256 palette banks the film uses. Default: 16 |
+| `--output PATH` | The cartridge to write. Default: the film's name, `.neo`, in the build folder |
 | `--build-dir DIR` | Put everything somewhere other than `build/` |
+| `--bake-only` | Stop before the ROM build |
+| `--bundle DIR` | A folder to write a drop-in copy of the player library and this film into |
+| `--preview out.mp4` | Also render what the cartridge will show, with its sound, for checking by eye: enlarged six times with every pixel kept sharp, in a form every phone and computer plays. A `.mkv` is lossless at the console's size, and a `.png` holds four frames beside their source instead |
+| `--report PATH` | Where the bake's figures go as JSON. Default: `report.json` in the build folder |
+| `--cache PATH` | Where measured costs are kept. Default: [`neogeomedia-tiers.json`](neogeomedia-tiers.json) |
+
+The command ends with a short summary: the window baked, the picture, the settings, the sound, the room used and the files written. It also says when it cropped black bars, deinterlaced, picked up a subtitle file on its own, or split a subtitle too long for two lines into consecutive ones.
+
+To pick the part of a long film that suits a cartridge best, `python -m neogeomedia.scout ~/Movies/my-film.mkv --duration 40` samples it and lists the windows that look best and fit. `python tools/scripts/make_demos.py` makes this README's demo from a film.
 
 ### Running it
 
-On hardware, copy `build/neogeomedia.neo` to a NeoSD flash cart and load it like any other title.
+On hardware, copy `build/my-film.neo` to a NeoSD flash cart and load it like any other title.
 
-The film starts playing on its own. The controls show on any press and step out of the picture a few seconds later:
+The film starts playing on its own. The controls show on any press and step out of the picture three seconds later:
 
-| Button | What it does |
-|:-------|:-------------|
-| A | Pause and play |
-| B | Play at normal speed |
-| Right | Fast forward, 2x, then 5x, then 10x |
-| Left | Rewind |
-| C, D | Jump to the seek point before or after, 10 seconds apart by default. Within 2 seconds of a point, C goes to the one before |
-| Up | Sound on and off |
-| Down | Subtitles on and off |
-| Start | Stop on a black screen. Start, A or B then plays from the beginning |
-| Select | The diagnostics overlay |
+| What it does | Neo Geo |
+|:-------------|:--------|
+| Pause and play | A |
+| Play at normal speed. Pressed while the film already does, play from the beginning | B |
+| Jump to the seek point before or after | C, D |
+| Travel fast, back and forward | Left, Right |
+| Sound on and off | Up |
+| Subtitles on and off | Down |
+| The diagnostics overlay | Select |
+| Stop on a black screen | Start |
+| Play again after a stop, from the beginning | Start, A, B |
 
-A corrupt stream stops the film on a red screen rather than drawing garbage.
+Every button works while the film is paused, and a jump or B plays on from there. Right goes through 2x, 5x and 10x, one step a press. Seek points are 10 seconds apart by default, and within 2 seconds of one, C goes to the one before. At its end the film starts again.
 
-Under MAME, point it at the archive and the hash file the build wrote, with the BIOS directory on the ROM path:
+A corrupt stream stops the film on a red screen rather than drawing garbage. A blue screen means the film was baked for a layout this player cannot hold.
+
+Under MAME, give the archive the name its software list uses, and point MAME at it and at the hash file the build wrote, with the BIOS directory on the ROM path:
 
 ```bash
+cp build/my-film.zip build/neogeomedia.zip
 mame aes -bios unibios23 -cart neogeomedia \
     -rompath build:/path/to/bios -hashpath build/mame-hash
 ```
 
-[`verify_mame.sh`](tools/scripts/verify_mame.sh) does that staging and then compares what MAME drew against the baker's own render.
+[`verify_mame.sh`](tools/scripts/verify_mame.sh) stages the archive `make rom` leaves the same way, and then compares what MAME drew against the baker's own render.
 
-Under a libretro front end, load `build/neogeomedia.neo` with the geolith core and set `geolith_overscan_*` to zero to see all 320 columns.
+Under a libretro front end, load `build/my-film.neo` with the geolith core and set `geolith_overscan_*` to zero to see all 320 columns.
 
 ### Toolchain
 
@@ -345,9 +360,8 @@ Every ROM build goes through Docker, and there is no host toolchain path. [`buil
 The renderer is a library, and the baker emits it as a folder you drop into an ngdevkit project. Everything ships as source.
 
 ```bash
-uv --project tools run python -m neogeomedia.bake \
-    --source intro.mkv --quality q17 --duration 30 \
-    --build-dir build --bundle game/fmv
+uv --project tools run python -m neogeomedia.cartridge intro.mkv \
+    --quality q17 --duration 30 --bake-only --bundle game/fmv
 ```
 
 That writes `game/fmv/` holding the library source, the baked movie, a `.mk` fragment and an integration guide written against the movie you just baked. Add one line to your `Makefile`, point the cartridge at the movie's ROM images, and call it:
@@ -362,21 +376,25 @@ options.skip_pad = FMV_PAD_A | FMV_PAD_B;
 switch (fmv_play(&fmv_movie_data, &options)) {
 case FMV_FINISHED: break;
 case FMV_SKIPPED:  break;
+case FMV_CORRUPT:  break;
+case FMV_REFUSED:  break;
 }
 game_redraw();
 ```
 
-`fmv_play` blocks until the movie ends or the player skips it. Underneath it are `fmv_open`, `fmv_start`, `fmv_tick`, `fmv_seek` and `fmv_close` for a caller that wants to drive its own loop.
+`fmv_play` blocks until the movie ends or the player skips it. `FMV_CORRUPT` means a frame failed its check, and `FMV_REFUSED` that the film does not fit the layout your options ask for. A button already held when the film starts does not skip it, so the press that opens a cutscene cannot close it. Underneath are `fmv_open`, `fmv_start`, `fmv_tick`, `fmv_pause`, `fmv_resume`, `fmv_seek`, `fmv_set_audio`, `fmv_set_subtitles` and `fmv_close` for a caller that wants to drive its own loop.
+
+**Subtitles come with the film.** A film baked with a `.srt` draws it in your game too; set `options.subtitles` to 0 to leave it out. **The menu is an option.** Build with `FMV_MENU=yes`, set `options.menu` to 1, and `fmv_play` gives the viewer the cartridge's whole transport and menu, with Start leaving the film.
 
 #### What it takes, and what it leaves you
 
 | Resource | The movie takes | Yours |
 |---|---|---|
-| Sprites | 20, from `options.first_sprite` | Every other sprite |
-| Palette banks | From the bake's `--base-bank` upward | Everything below it |
-| C-ROM tiles | 0 up to the dictionary size | The rest of the 128 MiB, reserved up front with `--tile-budget`, which also paces the bake: a busy scene is redrawn more coarsely to stay inside it |
+| Sprites | One a column, 20 for a full picture, from `options.first_sprite` | Every other sprite |
+| Palette banks | From the bake's `--base-bank` upward, and bank 1 for the text when the film has subtitles or the menu is on | Everything else below `--base-bank` |
+| C-ROM tiles | 0 up to the dictionary size | The rest of the 128 MiB, reserved up front with `--max-banks` |
 | P-ROM banks | As many as the stream needs, from `FMV_FIRST_BANK` | The other banks, and the whole fixed megabyte |
-| Fix layer | Nothing at all | All of it |
+| Fix layer | Nothing without subtitles or the menu. Subtitles take rows 21 to 24, the menu rows 25 to 29, and the diagnostics rows 2 to 10 | Everything else |
 | Z80 and the M1 ROM | Nothing, unless you ask for sound | Yours by default |
 
 > [!WARNING]
@@ -386,7 +404,7 @@ game_redraw();
 
 **Sound is opt-in.** The video path needs no sound driver, so a game that already owns the M1 ROM keeps it. The movie's soundtrack is ADPCM-B driven by three Z80 commands, and the reference driver ships as source to read or merge.
 
-[`examples/cutscene/`](examples/cutscene) is a game that plays a cutscene and carries on, built from an emitted folder in a stock ngdevkit project at a pinned commit. Its title screen is drawn after the movie returns, writing fix tiles and nothing else, so a register left in the wrong place would show. `make example` builds it from `build/bundle` in the toolchain image, and `make example FMV_AUDIO=yes` builds it with the movie's own sound driver.
+[`examples/cutscene/`](examples/cutscene) is a game that plays a cutscene and carries on, built from an emitted folder in a stock ngdevkit project at a pinned commit: a title, the film, a skip, the result, and a replay. Its title screen is drawn after the movie returns, writing fix tiles and nothing else, so a register left in the wrong place would show. `make example` builds it from `build/bundle` in the toolchain image, `FMV_AUDIO=yes` adds the movie's own sound driver, and `FMV_MENU=yes` the menu. [`verify.sh`](examples/cutscene/verify.sh) plays the whole story headless on the open source BIOS in the toolchain image, so it needs no BIOS of yours, and CI runs it.
 
 ## Quality
 
@@ -499,8 +517,8 @@ The [cutscene example](examples/cutscene) has run on a board too and came back t
 
 | Path | Contents |
 |---|---|
-| [`src/fmv/`](src/fmv) | The library: VRAM setup, the sprite grid, palette epochs, the per-frame replay, keyframe seek, and the optional ADPCM-B paging |
-| [`src/player/`](src/player) | The movie cartridge, built on the library. Transport, menu, subtitles, diagnostics |
+| [`src/fmv/`](src/fmv) | The library: VRAM setup, the sprite grid, palette epochs, the per-frame replay, keyframe seek, subtitles, the optional ADPCM-B paging, and the optional transport, menu and diagnostics |
+| [`src/player/`](src/player) | The movie cartridge, built on the library: it loops the film, waits after a stop, and shows the fault screens |
 | [`examples/cutscene/`](examples/cutscene) | A game that plays a cutscene and carries on, built from an emitted bundle |
 | [`tools/neogeomedia/`](tools/neogeomedia) | The baker: decode, colour, palettes, dictionary, encoder, quality ladder, audio, ROM containers, bundle emission |
 | [`tools/tests/`](tools/tests) | The test suite, including the emulator transcriptions used as oracles |
@@ -592,18 +610,18 @@ From 2.0 these are a promise. Anything that would break them is a major version.
 | `python -m neogeomedia.cartridge <source> --bundle DIR` | Emits a drop-in folder. Its shape keeps its names: `DIR/src/`, `DIR/movie/`, `DIR/package/`, `DIR/fmv.mk`, `DIR/README.md` |
 | Rung names `q01` to `q35` | A name always means the same settings. Rungs are never renumbered |
 | [`neogeomedia-tiers.json`](neogeomedia-tiers.json) | Readable, diffable, and safe to commit. Its `version` field guards the shape |
-| `build/neogeomedia.neo` and `build/neogeomedia.zip` | Where the cartridge lands, and what it is called |
-| Exit codes | 0 on success, non-zero on failure, and a distinct code when a bake ran out of dictionary |
+| `build/<film>.neo` and `build/<film>.zip` | Where the cartridge lands, and what it is called |
+| Exit codes | 0 done, 2 a request it cannot carry out, 3 a film that does not fit, 4 a console limit broken, 5 a tool that failed |
 
 The C library surface is [`fmv.h`](src/fmv/fmv.h):
 
 | Promised | Not promised |
 |:---------|:-------------|
 | `fmv_defaults`, `fmv_play` | The layout of `fmv_movie` and `fmv_player`. They are declared so a caller can allocate them, not so it can read them |
-| `fmv_open`, `fmv_start`, `fmv_tick`, `fmv_prepare`, `fmv_hold`, `fmv_pause`, `fmv_resume`, `fmv_seek`, `fmv_set_audio`, `fmv_close` | Anything under [`src/fmv/`](src/fmv) other than `fmv.h`. `hw.h` is internal and moves without notice |
+| `fmv_open`, `fmv_start`, `fmv_tick`, `fmv_prepare`, `fmv_hold`, `fmv_pause`, `fmv_resume`, `fmv_seek`, `fmv_set_audio`, `fmv_set_subtitles`, `fmv_close` | Anything under [`src/fmv/`](src/fmv) other than `fmv.h`. `hw.h` is internal and moves without notice |
 | `fmv_ended`, `fmv_faulted`, `fmv_position`, `fmv_last_updates`, `fmv_epoch`, `fmv_stream_bank` | The `MOVIE_` defines in the generated header, which describe one bake rather than an interface |
 | The fields of `fmv_options`, and their defaults | |
-| The `fmv.mk` variables a project reads: `FMV_OBJS`, `FMV_CFLAGS`, `FMV_LDFLAGS`, `FMV_CROM_BYTES`, `FMV_PROM2_BYTES`, `FMV_VROM_BYTES`, `FMV_FIRST_FREE_TILE`, `FMV_FIRST_BANK`, `FMV_AUDIO` | |
+| The `fmv.mk` variables a project reads: `FMV_OBJS`, `FMV_CFLAGS`, `FMV_LDFLAGS`, `FMV_CROM_BYTES`, `FMV_PROM2_BYTES`, `FMV_VROM_BYTES`, `FMV_FIRST_FREE_TILE`, `FMV_FIRST_BANK`, `FMV_AUDIO`, `FMV_MENU` | |
 
 An emitted folder carries the library source it was baked against, and compiling one against the other across a major version stops the build with both versions named.
 

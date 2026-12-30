@@ -7,8 +7,9 @@ DOCKER_RUN   := $(DOCKER) $(DOCKER_IMAGE)
 BUILD        := build
 EXAMPLE      := $(BUILD)/example
 FMV_AUDIO    := no
-OBJECTS      := $(BUILD)/main.o $(BUILD)/menu.o $(BUILD)/fmv.o $(BUILD)/timeline.o \
-                $(BUILD)/fmv_audio.o $(BUILD)/guard.o
+FMV_MENU     := no
+UNITS        := main fmv fmv_audio fmv_menu fmv_play fmv_subtitles fmv_watch guard timeline
+OBJECTS      := $(UNITS:%=$(BUILD)/%.o)
 
 .PHONY: all image rom analyse timing example hooks shell clean distclean
 all: rom
@@ -24,7 +25,7 @@ analyse: image
 	    --check-level=exhaustive --inline-suppr --error-exitcode=1 --quiet \
 	    --suppress=missingInclude --suppress=missingIncludeSystem \
 	    --suppress=unmatchedSuppression \
-	    -Isrc -Isrc/fmv -Isrc/player src
+	    -DFMV_MENU -Isrc -Isrc/fmv -Isrc/player src
 	@echo "static analysis clean"
 
 timing: image
@@ -34,7 +35,7 @@ timing: image
 
 example: image
 	$(DOCKER) -e BUNDLE=/work/$(BUILD)/bundle -e WORK=/work/$(EXAMPLE) \
-	    -e FMV_AUDIO=$(FMV_AUDIO) $(DOCKER_IMAGE) bash examples/cutscene/build.sh
+	    -e FMV_AUDIO=$(FMV_AUDIO) -e FMV_MENU=$(FMV_MENU) $(DOCKER_IMAGE) bash examples/cutscene/build.sh
 
 hooks:
 	git config core.hooksPath .githooks

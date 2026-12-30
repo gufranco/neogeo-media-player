@@ -14,10 +14,11 @@ and its `rom.mk`, which is what those files are for.
 
 ## What it does
 
-1. Uploads its own palette and clears the fix layer.
-2. Plays the cutscene with `fmv_play`, skippable on any button or Start.
-3. Draws its title screen, reporting whether the cutscene finished or was
-   skipped.
+1. Uploads its own palette and draws its title screen.
+2. Waits for Start, then plays the cutscene with `fmv_play`, skippable on
+   any button or Start.
+3. Draws its title screen again, reporting whether the cutscene finished,
+   was skipped, was damaged or did not fit.
 4. Waits for Start to play it again.
 
 Step 3 is the part that matters. It writes fix tiles and nothing else: no
@@ -29,27 +30,39 @@ come back wrong or not at all.
 ## Building it
 
 ```bash
-uv --project tools run python -m neogeomedia.bake \
-    --source my-film.mkv --quality q17 --duration 30 \
-    --build-dir build --preview build/preview.mkv --bundle build/bundle
+uv --project tools run python -m neogeomedia.cartridge my-film.mkv \
+    --quality q17 --duration 30 --bake-only \
+    --preview build/preview.mkv --bundle build/bundle
 
 make example
 ```
 
 `make example` runs [`build.sh`](build.sh) in the pinned toolchain image as
 the calling user, and the cartridge lands in `build/example/cutscene/build/rom/`.
-`make example FMV_AUDIO=yes` builds it with the movie's own sound driver.
+`make example FMV_AUDIO=yes` builds it with the movie's own sound driver, and
+`make example FMV_MENU=yes` gives the viewer the cartridge's menu and
+transport while the cutscene plays.
 
 ## Checking it
 
 ```bash
-PREVIEW=$PWD/build/preview.mkv bash examples/cutscene/verify.sh
+bash examples/cutscene/verify.sh
 ```
 
-That runs the cartridge in MAME past the end of the cutscene and asserts
-two things: the screen has settled and stays settled, and it no longer
-matches any frame of the movie. Together those say the movie played and
-then got out of the way.
+That plays the whole story in MAME with no window and no sound: title, play,
+skip, result, replay, result. [`story.lua`](story.lua) presses the buttons and
+takes a picture at each step, and the script fails unless
+
+- the movie is on screen after Start, both times,
+- none of the movie is left on the game's own screens,
+- a skipped cutscene and a finished one say so, and
+- the last screen stays still.
+
+It runs on the open source BIOS that ships in the toolchain image, so it needs
+none of yours, and CI runs it on every push. `BIOS_ZIP` and `BIOS_OPTION`
+point it at another BIOS, `PREVIEW` at another movie, and `KEEP_SHOTS` names a
+folder to keep the pictures in. It checks the build without the menu, since
+with the menu A pauses the movie rather than skipping it.
 
 ## What it does not cover
 
@@ -57,5 +70,5 @@ The example is video-only, which is the default path for a game that
 already owns its sound driver. The soundtrack is exercised by the movie
 cartridge this repository builds, not here.
 
-It also needs a Neo Geo BIOS to run under MAME, which is why the check is
-a local one rather than something CI can do.
+MAME is not a Neo Geo. What the check proves is that the library gives the
+screen back, not that a board accepts every write.

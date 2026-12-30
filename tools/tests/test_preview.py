@@ -66,7 +66,7 @@ class TestPreviewWriter:
         writer.close()
 
         # Assert
-        factor = video.enlargement(preview.PICTURE)
+        factor = video.enlargement(preview.picture())
         size = subprocess.run(
             [
                 "ffprobe",

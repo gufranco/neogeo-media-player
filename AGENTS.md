@@ -15,10 +15,17 @@ members in every direction, and more consoles will join.
 
 Owner's instruction, 2026-10-17: the menu is one menu across the family, as
 alike in function and look as each console allows, and this player's menu in
-`src/player/menu.c` is the model the others copy. Its colours come from
+`src/fmv/fmv_menu.c` is the model the others copy. Its colours come from
 `fmvcore.font.MENU_COLOURS` and its art from the core's glyphs, so a change to
 either reaches every player; a change to the menu's layout or behaviour is
 made in smsgg-media-player in the same task. The rule is in FAMILY.md.
+
+What a viewer, a person at the command line or a game can see is set in the
+core's `fmvcore/contract.json`, and
+[`test_contract.py`](tools/tests/test_contract.py) fails when this player
+differs from it. Before adding or changing a flag, a button, an exit code, a
+library call, a menu part or a README heading, change the contract and the
+other player in the same task.
 
 ## Original hardware is the only target
 
@@ -53,6 +60,7 @@ read out of both emulators' decoders.
 |:--|:--|
 | The baker holds | `uv --project tools run ruff format --check tools/`, `ruff check tools/`, `mypy --config-file tools/pyproject.toml tools/neogeomedia tools/scripts` |
 | The behaviour holds | `NEOGEOMEDIA_CC_REQUIRED=1 NEOGEOMEDIA_FFMPEG_REQUIRED=1 uv --project tools run python -m pytest tools/tests --cov=neogeomedia --cov=tools/scripts --cov-config=tools/pyproject.toml --cov-fail-under=100` |
+| It matches the other members | `uv --project tools run python -m pytest tools/tests/test_contract.py tools/tests/test_family.py`, against `fmvcore/contract.json` and the shared documents of the core |
 | A commit is clean | `.githooks/pre-commit`, installed once by `make hooks` |
 | The regression set holds | `uv --project tools run python tools/scripts/fetch_clips.py`, then the behaviour gate with `NEOGEOMEDIA_CLIPS_REQUIRED=1` |
 | It builds | `make rom` |
@@ -128,7 +136,9 @@ and false positives, and it starts full screen on macOS.
   cutscene example's `verify.sh` do. `-video none` alone still opens a window on
   macOS.
 - **A Neo Geo BIOS** is needed only to run an emulator, never to build, and is
-  never committed or downloaded by a script.
+  never committed or downloaded by a script. The cutscene example runs in MAME
+  on the open source one ngdevkit ships in the toolchain image, so CI plays
+  its whole story with no other BIOS.
 
 ## Capture rather than ask
 
@@ -144,10 +154,10 @@ the question, and say what it showed.
 | 2. Fixed loop bounds | Every loop has a constant or a checked bound. The stream loops are bounded by the frame check below. Recorded exceptions follow |
 | 3. No heap | No `malloc` anywhere. All state is static or automatic |
 | 4. Short functions | Every function under 30 lines, except a flat `switch` with one line per case |
-| 5. Assertions | The library cannot halt the caller's game, so a failed check sets a fault the caller reads: `fmv_faulted` and `FMV_CORRUPT`. The cartridge turns that into a red screen. The checks live in [`src/fmv/guard.c`](src/fmv/guard.c), which the host test suite compiles and calls |
+| 5. Assertions | The library cannot halt the caller's game, so a failed check sets a fault the caller reads: `fmv_faulted`, and `FMV_CORRUPT` or `FMV_REFUSED`. The cartridge turns those into a red screen and a blue one. The checks live in [`src/fmv/guard.c`](src/fmv/guard.c), which the host test suite compiles and calls |
 | 6. Smallest scope | File-static where possible. No cross-module globals |
-| 7. Check return values | `fmv_play` returns its outcome, and the cartridge tests `fmv_faulted` every frame |
-| 8. Sparse preprocessor | Include guards, the `FMV_NO_AUDIO` stubs and the subtitle switch. Recorded below |
+| 7. Check return values | `fmv_play` returns its outcome, `fmv_watch` tests `fmv_faulted` every frame, and the cartridge has a case for each outcome |
+| 8. Sparse preprocessor | Include guards, the `FMV_NO_AUDIO` stubs and the `FMV_MENU` switch. Recorded below |
 | 9. One pointer dereference | Structures are passed by pointer and read one level deep. One function pointer, recorded below |
 | 10. All warnings on | `-Wall -Wextra -Werror` on every compile, plus cppcheck in `make analyse` |
 
@@ -155,8 +165,13 @@ the question, and say what it showed.
 
 - `main()` in `src/player/main.c` runs `for (;;)`. It is the top-level
   scheduler of a program meant to run until the console is switched off.
-- `show_fault()` in the same file runs `for (;;)`, kicking the watchdog. A
-  corrupt stream is a deliberate halt.
+- `halt_on()` in the same file runs `for (;;)`, kicking the watchdog. A
+  corrupt stream or a refused layout is a deliberate halt.
+- `wait_for_restart()` in the same file waits, one vertical blank per pass,
+  for the viewer to play again after a stop, which may be never.
+- `fmv_watch()` in [`src/fmv/fmv_watch.c`](src/fmv/fmv_watch.c) and `play_plain()` in
+  [`src/fmv/fmv_play.c`](src/fmv/fmv_play.c) run one vertical blank per pass until the film ends. A
+  looping film, or one left paused, ends when the viewer says so.
 - `wait_vblank()` in `src/fmv/hw.h` spins on the raster line counter. The
   counter is hardware that always advances, and a stuck one stops the
   watchdog kicks, so the board resets rather than hangs.
@@ -165,8 +180,9 @@ the question, and say what it showed.
 
 - `FMV_NO_AUDIO` replaces the two audio calls with no-ops, so a caller's own
   Z80 driver keeps the M1 ROM.
-- `MOVIE_SUBTITLE_COUNT` compiles the subtitle path out of a film that has
-  none, because the generated table is then empty.
+- `FMV_MENU` compiles the menu and the transport into `fmv_play`. A game
+  that leaves it out carries neither, so it is off in a bundle and on in the
+  cartridge.
 - `fmv_options.skip` is a function pointer, so a caller's game decides what
   counts as skipping a cutscene. It is the library's only one.
 
@@ -180,7 +196,9 @@ such as the landing frame of a seek, is checked inside `apply_frame` instead.
 A frame that fails stops the player without writing anything, `fmv_play`
 returns `FMV_CORRUPT`, and the cartridge clears the screen and turns the
 backdrop red. A movie whose layout the board cannot hold fails in
-`fmv_open`, before any register is touched.
+`fmv_open`, before any register is touched: `fmv_play` returns `FMV_REFUSED`,
+and the cartridge turns the backdrop blue, so a viewer can tell a wrong bake
+from a damaged ROM.
 
 ## Things that will bite you
 
@@ -225,11 +243,28 @@ runs on a board.
 
 ## What is not done
 
-Two changes have not run on a board. The menu's clock shows a third minute
-digit from 100 minutes on, drawn in the cell before the clock. The voice ROM
-now returns to the chip's starting state on every page a seek lands on, so a
-seek, a pause and resume, and Up twice should bring the sound back with no
-thump.
+These changes have not run on a board.
+
+- The menu's clock shows a third minute digit from 100 minutes on, drawn in
+  the cell before the clock.
+- The voice ROM returns to the chip's starting state on every page a seek
+  lands on, so a seek, a pause and resume, and Up twice should bring the sound
+  back with no thump.
+- The transport, the menu, the diagnostics and the subtitles moved into the
+  library. Every button works while paused; C, D, Left, Right and B play on
+  from there; B at normal speed plays from the beginning.
+- Subtitles are white with a one-pixel black edge on a transparent cell, on
+  rows 21 to 24, and a cue is drawn after its frame's tiles, possibly past
+  the blanking. Watch the
+  overrun counter in the diagnostics on a film with many cues.
+- Rewind aims behind the frame on screen, so it leaves a keyframe instead of
+  staying on it.
+- A film with a single palette epoch of 240 palettes plays. It showed the
+  fault screen before.
+- A layout the board cannot hold turns the backdrop blue.
+- `fmv_play` counts only a press made while the film plays as a skip.
+- A picture smaller than the screen sits in a black border: the cartridge
+  sets the backdrop to black and the film leaves palette bank 255 alone.
 
 The gaps against the family's requirements are listed in the state section of
 [FAMILY.md](FAMILY.md).

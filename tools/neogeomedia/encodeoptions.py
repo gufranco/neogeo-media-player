@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from neogeomedia import palettes
+from neogeomedia import palettes, stream
 
 
 @dataclass(frozen=True, slots=True)
 class EncodeOptions:
+    rows: int = stream.GRID_ROWS
+    cols: int = stream.GRID_COLS
     palette_count: int = 240
     base_bank: int = 16
     keyframe_interval: int = 90

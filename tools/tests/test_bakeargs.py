@@ -5,6 +5,7 @@ import subprocess
 
 import pytest
 from fmvcore import ffmpeg
+from fmvcore.request import BadRequestError
 
 from neogeomedia import bakeargs, content, quality
 
@@ -46,7 +47,7 @@ class TestSourceDefaults:
         args = bakeargs.parse_args(["--source", str(synthetic_clip)])
 
         # Act
-        resolved = bakeargs.resolve_duration(args)
+        resolved = bakeargs.resolve_span(args).seconds
 
         # Assert
         assert resolved == pytest.approx(ffmpeg.probe(synthetic_clip).duration, abs=0.05)
@@ -56,7 +57,7 @@ class TestSourceDefaults:
         args = bakeargs.parse_args(["--source", str(synthetic_clip), "--duration", "0.25"])
 
         # Act
-        resolved = bakeargs.resolve_duration(args)
+        resolved = bakeargs.resolve_span(args).seconds
 
         # Assert
         assert resolved == pytest.approx(0.25)
@@ -67,7 +68,7 @@ class TestSourceDefaults:
         full = ffmpeg.probe(synthetic_clip).duration
 
         # Act
-        resolved = bakeargs.resolve_duration(args)
+        resolved = bakeargs.resolve_span(args).seconds
 
         # Assert
         assert resolved == pytest.approx(full - 0.4, abs=0.05)
@@ -297,7 +298,7 @@ class TestQualityResolution:
         args = namespace(synthetic_clip, quality="auto")
 
         # Act
-        with pytest.raises(SystemExit) as raised:
+        with pytest.raises(BadRequestError) as raised:
             bakeargs.resolve_quality(args)
 
         # Assert
@@ -343,7 +344,7 @@ class TestFrameHold:
         args = namespace(synthetic_clip, frame_hold=2, target_fps=None)
 
         # Act
-        with pytest.raises(SystemExit) as raised:
+        with pytest.raises(BadRequestError) as raised:
             bakeargs.resolve_frame_hold(args, None)
 
         # Assert

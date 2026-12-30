@@ -41,7 +41,13 @@ def fake_docker(monkeypatch: pytest.MonkeyPatch, directory: Path, *, status: int
     shim.mkdir()
     log = directory / DOCKER_LOG
     script = shim / "docker"
-    script.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log}'\nexit {status}\n")
+    script.write_text(
+        f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log}'\n"
+        f"[ {status} -eq 0 ] || exit {status}\n"
+        "for word; do case $word in BUILD=*) out=${word#BUILD=} ;; esac; done\n"
+        'case " $* " in *" run "*) printf neo > "$out/neogeomedia.neo";'
+        ' printf zip > "$out/neogeomedia.zip" ;; esac\n'
+    )
     script.chmod(0o755)
     for tool in MEDIA_TOOLS:
         (shim / tool).symlink_to(str(shutil.which(tool)))
@@ -57,11 +63,8 @@ def fake_host_compiler(directory: Path) -> None:
     compiler.chmod(0o755)
 
 
-def last_report(stdout: str) -> dict[str, object]:
-    decoder = json.JSONDecoder()
-    start = stdout.rindex('{\n  "frames"')
-    report, _ = decoder.raw_decode(stdout, start)
-    return dict(report)
+def last_report(build: Path) -> dict[str, object]:
+    return dict(json.loads((build / "report.json").read_text()))
 
 
 def header(build: Path) -> str:
@@ -73,17 +76,17 @@ def preview_pixels(path: Path) -> np.ndarray:
     return np.frombuffer(subprocess.run(command, capture_output=True, check=True).stdout, np.uint8)
 
 
-def cache_key(source: Path, duration: float) -> str:
+def cache_key(source: Path, duration: float, **asked: int) -> str:
     params = tiercache.Params(
-        start=0.0, duration=duration, denoise=0.0, frame_hold=1, dither=PLAIN_DITHER
+        start=0.0, duration=duration, denoise=0.0, frame_hold=1, dither=PLAIN_DITHER, **asked
     )
     return tiercache.key_for(source, params)
 
 
 def remember_rates(
-    store: Path, source: Path, duration: float, rates: dict[str, float | None]
+    store: Path, source: Path, duration: float, rates: dict[str, float | None], **asked: int
 ) -> str:
-    key = cache_key(source, duration)
+    key = cache_key(source, duration, **asked)
     for name, rate in rates.items():
         tiercache.remember(store, key, name, rate)
     return key

@@ -4,10 +4,11 @@ import json
 
 import numpy as np
 import pytest
+from fmvcore.exits import Exit
 from fmvcore.testing import seeded
 
 from neogeomedia import bake, cartridge, quality, tiercache
-from tests.bakehelp import SYNTHETIC_FILM
+from tests.bakehelp import SYNTHETIC_FILM, noisy_clip
 from tests.cartridgehelp import (
     cache_key,
     fake_docker,
@@ -25,9 +26,8 @@ pytestmark = pytest.mark.ffmpeg
 
 fake = seeded()
 WHOLE_CLIP_FRAMES = 12
-SUBTITLE_STRIDE = 8 + 2 * 40
 WHITE = 255
-PAST_THE_END = "1.0"
+ONE_BANK = ("--max-banks", "1", "--denoise", "0")
 
 
 @pytest.fixture(scope="module")
@@ -38,6 +38,11 @@ def movie(tmp_path_factory):
 @pytest.fixture(scope="module")
 def two_tone(tmp_path_factory):
     return two_tone_clip(tmp_path_factory.mktemp("two-tone") / "two tone.mp4")
+
+
+@pytest.fixture(scope="module")
+def noise(tmp_path_factory):
+    return noisy_clip(tmp_path_factory.mktemp("noise") / "noise.mp4")
 
 
 @pytest.fixture
@@ -88,7 +93,7 @@ class TestSourceValidation:
 
 
 class TestANamedRung:
-    def test_the_whole_film_is_baked_when_no_trim_is_given(self, movie, tmp_path, capsys):
+    def test_the_whole_film_is_baked_when_no_trim_is_given(self, movie, tmp_path):
         # Arrange
         argv = [*plain(movie), "--quality", "q17", "--build-dir", str(tmp_path / "out")]
 
@@ -97,7 +102,7 @@ class TestANamedRung:
 
         # Assert
         assert code == 0
-        assert last_report(capsys.readouterr().out)["frames"] == WHOLE_CLIP_FRAMES
+        assert last_report(tmp_path / "out")["frames"] == WHOLE_CLIP_FRAMES
 
     def test_the_rung_and_the_trim_reach_the_bake(self, two_tone, tmp_path):
         # Arrange
@@ -124,7 +129,7 @@ class TestANamedRung:
 
         # Assert
         assert code == 0
-        assert (build / "baked" / "subtitles.bin").stat().st_size == SUBTITLE_STRIDE
+        assert "#define MOVIE_SUBTITLE_COUNT 1\n" in header(build)
 
 
 class TestCartridgeBuild:
@@ -134,8 +139,6 @@ class TestCartridgeBuild:
         # Arrange
         log = fake_docker(monkeypatch, tmp_path)
         out = tmp_path / "out"
-        out.mkdir()
-        (out / cartridge.CARTRIDGE_NAME).write_bytes(bytes(fake.random_int(1, 64)))
 
         # Act
         code = cartridge.main([*plain(movie), "--quality", "q17", "--build-dir", str(out)])
@@ -143,7 +146,23 @@ class TestCartridgeBuild:
         # Assert
         assert code == 0
         assert f"-e BUILD={out} " in log.read_text()
-        assert f"{out / cartridge.CARTRIDGE_NAME}  " in capsys.readouterr().out
+        said = capsys.readouterr().out
+        assert f"wrote      {out / 'my movie.neo'}\n" in said
+        assert f"wrote      {out / 'my movie.zip'}\n" in said
+        assert not (out / cartridge.CARTRIDGE_NAME).exists()
+
+    def test_the_cartridge_goes_where_output_says(self, movie, tmp_path, monkeypatch):
+        # Arrange
+        fake_docker(monkeypatch, tmp_path)
+        wanted = tmp_path / "shelf" / "one.neo"
+        argv = [*plain(movie), "--quality", "q17", "--build-dir", str(tmp_path / "out")]
+
+        # Act
+        code = cartridge.main([*argv, "--output", str(wanted)])
+
+        # Assert
+        assert code == 0
+        assert [path.name for path in sorted(wanted.parent.iterdir())] == ["one.neo", "one.zip"]
 
     def test_a_host_toolchain_on_the_path_still_builds_in_the_image(
         self, movie, tmp_path, monkeypatch
@@ -160,7 +179,7 @@ class TestCartridgeBuild:
         assert code == 0
         assert f"-e BUILD={out} " in log.read_text()
 
-    def test_a_failed_build_returns_its_status(self, movie, tmp_path, monkeypatch, capsys):
+    def test_a_failed_build_is_a_tool_that_failed(self, movie, tmp_path, monkeypatch, capsys):
         # Arrange
         status = fake.random_int(1, 100)
         fake_docker(monkeypatch, tmp_path, status=status)
@@ -170,8 +189,10 @@ class TestCartridgeBuild:
         code = cartridge.main(argv)
 
         # Assert
-        assert code == status
-        assert cartridge.CARTRIDGE_NAME not in capsys.readouterr().out
+        said = capsys.readouterr()
+        assert code == Exit.TOOL_FAILED
+        assert "a tool failed: " in said.err
+        assert "my movie.neo" not in said.out
 
     def test_bake_only_stops_before_the_build(self, movie, tmp_path, monkeypatch):
         # Arrange
@@ -185,10 +206,10 @@ class TestCartridgeBuild:
         assert code == 0
         assert not log.exists()
 
-    def test_a_failed_bake_skips_the_build(self, movie, tmp_path, monkeypatch):
+    def test_a_film_past_its_room_skips_the_build(self, noise, tmp_path, monkeypatch):
         # Arrange
         log = fake_docker(monkeypatch, tmp_path)
-        argv = [*plain(movie), "--quality", "q17", "--duration", PAST_THE_END]
+        argv = [*plain(noise), "--quality", "q17", *ONE_BANK]
 
         # Act
         code = cartridge.main([*argv, "--build-dir", str(tmp_path / "out")])
@@ -262,13 +283,13 @@ class TestMeasuringARung:
         assert rates["q01"] == pytest.approx(measured["tile_count"] * 60 / 0.2)
 
     def test_each_refused_rung_is_remembered_and_measured_in_its_own_directory(
-        self, movie, tmp_path, capsys
+        self, noise, tmp_path, capsys
     ):
         # Arrange
         store = tmp_path / "tiers.json"
         rest = {tier.name: None for tier in quality.LADDER[2:]}
-        key = remember_rates(store, movie, float(PAST_THE_END), rest)
-        argv = [*plain(movie), "--duration", PAST_THE_END, "--tier-cache", str(store)]
+        key = remember_rates(store, noise, 0.6, rest, max_banks=1)
+        argv = [*plain(noise), *ONE_BANK, "--cache", str(store)]
 
         # Act
         code = cartridge.main([*argv, "--build-dir", str(tmp_path / "out"), "--bake-only"])
@@ -317,7 +338,7 @@ class TestReadingAProbeReport:
 
 
 class TestDenoise:
-    def test_a_number_is_forwarded_to_the_bake(self, movie, tmp_path, capsys):
+    def test_a_number_is_forwarded_to_the_bake(self, movie, tmp_path):
         # Arrange
         argv = [*plain(movie), "--quality", "q17", "--denoise", "2"]
 
@@ -325,9 +346,9 @@ class TestDenoise:
         cartridge.main([*argv, "--build-dir", str(tmp_path / "out"), "--bake-only"])
 
         # Assert
-        assert last_report(capsys.readouterr().out)["denoise"] == 2.0
+        assert last_report(tmp_path / "out")["denoise"] == 2.0
 
-    def test_a_named_rung_measures_nothing_unless_asked(self, movie, tmp_path, capsys):
+    def test_a_named_rung_measures_the_film_by_default(self, movie, tmp_path, capsys):
         # Arrange
         argv = [*plain(movie), "--quality", "q17", "--build-dir", str(tmp_path / "out")]
 
@@ -335,9 +356,7 @@ class TestDenoise:
         cartridge.main([*argv, "--bake-only"])
 
         # Assert
-        captured = capsys.readouterr()
-        assert last_report(captured.out)["denoise"] == 0.0
-        assert "blurred error by strength" not in captured.err
+        assert "blurred error by strength" in capsys.readouterr().err
 
     def test_a_negative_strength_is_refused(self, movie):
         # Arrange
@@ -368,4 +387,4 @@ class TestDenoise:
         # Assert
         captured = capsys.readouterr()
         assert "denoise 0, blurred error by strength" in captured.err
-        assert last_report(captured.out)["denoise"] == 0.0
+        assert last_report(tmp_path)["denoise"] == 0.0

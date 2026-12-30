@@ -20,6 +20,10 @@ typedef struct {
     uint8_t palette_bank;
     uint8_t pad;
     uint8_t status_b;
+    uint8_t blank_lost;
+    uint16_t press_at;
+    uint8_t next_pad;
+    uint8_t next_status_b;
     const uint8_t *bank_window;
 } fmv_test_machine;
 
@@ -96,7 +100,16 @@ static inline uint16_t scb4_word(uint16_t left)
     return (uint16_t)((left & 0x1FF) << 7);
 }
 
-static inline void wait_vblank(void) { fmv_test_hw.vblank_waits++; }
+static inline int in_vblank(void) { return !fmv_test_hw.blank_lost; }
+
+static inline void wait_vblank(void)
+{
+    fmv_test_hw.vblank_waits++;
+    if (fmv_test_hw.press_at != 0 && fmv_test_hw.vblank_waits == fmv_test_hw.press_at) {
+        fmv_test_hw.pad = fmv_test_hw.next_pad;
+        fmv_test_hw.status_b = fmv_test_hw.next_status_b;
+    }
+}
 
 #define REG_SOUND (fmv_test_hw.last_sound_command)
 

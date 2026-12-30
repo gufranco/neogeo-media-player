@@ -21,6 +21,10 @@ PROM_BANK_LIMIT: Final = 8
 TILE_LOW_MASK: Final = 0xFFFF
 
 
+class StreamTooLongError(ValueError):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class SlotUpdate:
     col: int
@@ -120,7 +124,7 @@ class MovieStream:
                 f"stream needs {banks} banks but the hardware bank register holds only "
                 f"{PROM_BANK_LIMIT}; shorten the clip or compress the stream"
             )
-            raise ValueError(msg)
+            raise StreamTooLongError(msg)
         return banks
 
     def blob(self) -> bytes:

@@ -127,7 +127,7 @@ class TestBaking:
         captured = capsys.readouterr()
         assert captured.out.splitlines()[0] == "31 rungs measured, reference q17 = 49840 tiles"
         assert (
-            "  q05 failed: ['ValueError: synthetic.mp4 has no frames from 100 seconds on']"
+            "  q05 failed: ['--start 100 is past the end of the film, which lasts 2.0 seconds']"
             in captured.err.splitlines()
         )
 

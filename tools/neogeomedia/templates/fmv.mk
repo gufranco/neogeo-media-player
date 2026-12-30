@@ -8,6 +8,8 @@ FMV_FIRST_BANK ?= 0
 
 FMV_AUDIO ?= {audio}
 
+FMV_MENU ?= no
+
 FMV_STREAM_BANKS = {stream_banks}
 FMV_BANK_NUMBERS = {bank_numbers}
 
@@ -25,6 +27,8 @@ FMV_LDFLAGS = -Wl,--defsym=fmv_stream_base=$(shell expr $(FMV_FIRST_BANK) \* 104
 
 FMV_OBJS = \
 	$(BUILDDIR)/$(FMV_SRC)/fmv.o \
+	$(BUILDDIR)/$(FMV_SRC)/fmv_play.o \
+	$(BUILDDIR)/$(FMV_SRC)/fmv_subtitles.o \
 	$(BUILDDIR)/$(FMV_SRC)/guard.o \
 	$(BUILDDIR)/$(FMV_SRC)/timeline.o \
 	$(BUILDDIR)/$(FMV_MOVIE)/movie_data_value.o \
@@ -42,6 +46,11 @@ $(FMV_SOUND_DRIVER): $(BUILDDIR)/$(FMV_SRC)/sound.rel
 	$(Z80SDLD) -n -i $@ $<
 else
 FMV_CFLAGS += -DFMV_NO_AUDIO
+endif
+
+ifeq ($(FMV_MENU),yes)
+FMV_OBJS += $(BUILDDIR)/$(FMV_SRC)/fmv_menu.o $(BUILDDIR)/$(FMV_SRC)/fmv_watch.o
+FMV_CFLAGS += -DFMV_MENU
 endif
 
 FMV_BANK_OBJS = $(foreach bank,$(FMV_BANK_NUMBERS),\

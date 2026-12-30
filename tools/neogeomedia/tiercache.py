@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from fmvcore.memory import Memory
+
 from neogeomedia import quality
 
-SAMPLE_BYTES = 1 << 20
 CACHE_VERSION = 5
 STORE_NAME = "neogeomedia-tiers.json"
 
@@ -20,77 +19,42 @@ class Params:
     denoise: float
     frame_hold: int
     dither: float
+    asked_hold: int | None = None
+    rows: int | None = None
+    columns: int | None = None
+    max_banks: int | None = None
+    base_bank: int | None = None
+
+    def window(self) -> dict[str, object]:
+        return {name: value for name, value in asdict(self).items() if value is not None}
 
 
 def default_store() -> Path:
     return Path(__file__).resolve().parents[2] / STORE_NAME
 
 
-def content_digest(source: Path) -> str:
-    source = Path(source)
-    size = source.stat().st_size
-    digest = hashlib.sha256(str(size).encode())
-    with source.open("rb") as handle:
-        digest.update(handle.read(SAMPLE_BYTES))
-        if size > SAMPLE_BYTES:
-            handle.seek(max(0, size - SAMPLE_BYTES))
-            digest.update(handle.read(SAMPLE_BYTES))
-    return digest.hexdigest()
-
-
 def key_for(source: Path, params: Params) -> str:
-    payload = json.dumps(asdict(params), sort_keys=True)
-    return hashlib.sha256(
-        f"{CACHE_VERSION}:{content_digest(source)}:{payload}".encode()
-    ).hexdigest()
-
-
-def _read(store: Path) -> dict[str, dict[str, object]]:
-    try:
-        loaded = json.loads(Path(store).read_text())
-    except OSError, ValueError:
-        return {}
-    if not isinstance(loaded, dict) or loaded.get("version") != CACHE_VERSION:
-        return {}
-    sources = loaded.get("sources")
-    return sources if isinstance(sources, dict) else {}
-
-
-def _write(store: Path, sources: dict[str, dict[str, object]]) -> None:
-    store = Path(store)
-    store.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"version": CACHE_VERSION, "sources": sources}
-    store.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    return Memory(Path(STORE_NAME), CACHE_VERSION).key_for(Path(source), params.window())
 
 
 def recall(store: Path, key: str) -> dict[str, float | None]:
-    entry = _read(store).get(key, {})
-    tiers = entry.get("tiers")
+    tiers = Memory(Path(store), CACHE_VERSION).recall(key).get("tiers")
     return dict(tiers) if isinstance(tiers, dict) else {}
 
 
 def remember(store: Path, key: str, tier: str, tiles_per_minute: float | None) -> None:
-    known = _read(store)
-    entry = known.setdefault(key, {})
-    tiers = entry.get("tiers")
-    if not isinstance(tiers, dict):
-        tiers = {}
-        entry["tiers"] = tiers
-    tiers[tier] = None if tiles_per_minute is None else float(tiles_per_minute)
-    _write(store, known)
+    rate = None if tiles_per_minute is None else float(tiles_per_minute)
+    known = {**recall(store, key), tier: rate}
+    Memory(Path(store), CACHE_VERSION).remember(key, {"tiers": known})
 
 
 def describe(
     store: Path, key: str, *, source: Path, params: Params, chosen: str | None = None
 ) -> None:
-    known = _read(store)
-    entry = known.setdefault(key, {})
-    entry["file"] = Path(source).name
-    entry["digest"] = content_digest(Path(source))
-    entry["window"] = asdict(params)
+    memory = Memory(Path(store), CACHE_VERSION)
+    memory.describe(key, source=Path(source), params=params.window())
     if chosen is not None:
-        entry["quality"] = chosen
-    _write(store, known)
+        memory.remember(key, {"quality": chosen})
 
 
 def settled(rates: Mapping[str, float | None], tier: quality.Tier) -> bool:

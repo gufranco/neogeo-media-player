@@ -19,6 +19,7 @@ PANEL: Final = 2
 ACCENT: Final = 3
 DIM: Final = 4
 EDGE: Final = 5
+OUTLINE: Final = 6
 
 _PIXEL_CODES: Final = {
     font.PANEL: PANEL,
@@ -83,14 +84,15 @@ def pack_tile(pixels: list[list[int]]) -> bytes:
     return bytes(out)
 
 
-def build_rom(*, pad_to: int | None = None) -> bytes:
+def build_rom(*, pad_to: int | None = None, extra: bytes = b"") -> bytes:
     art = font.glyph_art()
     out = bytearray()
     for name in GLYPH_ORDER:
         out += pack_tile([_resolve(row) for row in art[name]])
+    out += extra
     if pad_to is not None:
         if pad_to < len(out):
-            msg = f"pad_to {pad_to} is smaller than the {len(out)} byte glyph set"
+            msg = f"pad_to {pad_to} is smaller than the {len(out)} bytes of text tiles"
             raise ValueError(msg)
         out = bytearray(bytes(out).ljust(pad_to, b"\x00"))
     return bytes(out)
@@ -100,4 +102,5 @@ def palette_words() -> list[int]:
     words = [0] * 16
     for code, colour in font.MENU_COLOURS.items():
         words[_PIXEL_CODES[code]] = pack_palette_word(*colour)
+    words[OUTLINE] = pack_palette_word(0, 0, 0, dark=True)
     return words

@@ -88,10 +88,50 @@ void play_intro(void)
 }}
 ```
 
-`fmv_play` returns `FMV_FINISHED` when the movie reached its last frame,
-`FMV_SKIPPED` when the viewer cut it short, and `FMV_CORRUPT` when a frame
-failed its check against the movie's limits. All three give the machine
-back the same way, so a caller that treats them alike is correct.
+`fmv_play` returns one of four results:
+
+| Result | Meaning |
+|---|---|
+| `FMV_FINISHED` | The movie reached its last frame |
+| `FMV_SKIPPED` | The viewer cut it short |
+| `FMV_CORRUPT` | A frame failed its check against the movie's limits |
+| `FMV_REFUSED` | The movie does not fit the layout the options ask for, and nothing was drawn |
+
+All four give the machine back the same way, so a caller that treats them
+alike is correct.
+
+A button already held when the movie starts does not skip it. Only a press
+made while it plays does, so the press that opens a cutscene cannot close
+it.
+
+## Subtitles and the menu
+
+**Subtitles** travel with the movie. When it was baked with a `.srt`, the
+library draws them: white letters with a black edge on the fix layer. Set
+`options.subtitles` to 0 to leave them out, or call
+`fmv_set_subtitles` while the movie plays.
+
+**The menu** is an option, off by default. Set `FMV_MENU = yes` before the
+include, then `options.menu = 1`, and `fmv_play` hands the viewer a whole
+transport:
+
+| What it does | Button |
+|---|---|
+| Pause and play | A |
+| Play at normal speed. Pressed while the film already does, play from the beginning | B |
+| Jump to the seek point before or after | C, D |
+| Travel fast, back and forward | Left, Right |
+| Sound on and off | Up |
+| Subtitles on and off | Down |
+| The diagnostics overlay | Select |
+| Leave the movie | Start |
+
+With the menu on, `options.skip_pad` and `options.skip_start` are not read,
+because every button has a job; your own `options.skip` still is. Set
+`options.loop` to 1 to start the movie again at its end.
+
+Both draw with the glyphs in `{movie_dir}/fix.s1`, so a game that ships a
+fix ROM of its own turns both off.
 
 ## What fmv.mk and package.sh do
 
@@ -110,6 +150,8 @@ include build.mk
   to 7.
 - **`FMV_AUDIO`** set to anything but `yes` gives a video-only build. Nothing
   then references a Z80 symbol, so your own sound driver keeps the M1 ROM.
+- **`FMV_MENU`** set to `yes` compiles the menu and the transport in. Without
+  it they take no program ROM, and `options.menu` is ignored.
 - **The sizes** the cartridge declaration needs are measured by the bake.
   `FMV_CROM_BYTES` already leaves room for your own tiles: the sprite ROM has
   to be a power of two and the movie's dictionary rarely lands on one, and
@@ -148,10 +190,13 @@ command stream, so the cartridge plays a blank screen.
 | `fmv_open(player, movie, options)` | Takes the screen and readies frame zero, for a caller driving its own loop |
 | `fmv_start(player)` | Draws frame zero and starts the soundtrack |
 | `fmv_tick(player)` | Advances one frame. Call once per vblank |
-| `fmv_prepare(player)` | Checks the next frame against the movie's limits. Call it after your own VRAM writes, outside vblank, so the check costs no blanking time; a frame nobody prepared is checked inside the next tick instead |
-| `fmv_hold(player)` | Keeps the picture still and the palette upload running. This is what pause looks like |
+| `fmv_prepare(player)` | Draws the subtitle of the frame on screen, and checks the next frame against the movie's limits. Call it after your own VRAM writes, outside vblank, so the check costs no blanking time; a frame nobody prepared is checked inside the next tick instead |
+| `fmv_hold(player)` | Keeps the picture still and the palette upload running. Call it once per vblank while paused |
+| `fmv_pause(player)` | Stops the soundtrack where it is |
+| `fmv_resume(player)` | Starts the soundtrack again from the frame on screen |
 | `fmv_seek(player, frame)` | Jumps to the nearest keyframe at or before a frame, audio with it |
 | `fmv_set_audio(player, on)` | Turns the soundtrack on or off. Turning it on takes effect at the next resume or seek |
+| `fmv_set_subtitles(player, on)` | Shows or hides the subtitles, at once |
 | `fmv_close(player)` | Gives everything back. Every path out of a movie ends here |
 | `fmv_ended(player)` | Non-zero once the last frame has been shown, or once the stream proved corrupt |
 | `fmv_faulted(player)` | Non-zero once a frame failed its check. The player then draws nothing more |
@@ -184,10 +229,10 @@ options.skip_user = &state;
 | Resource | This movie takes | Yours |
 |---|---|---|
 | Sprites | {first_sprite} to {last_sprite} | Everything else. Move them with `options.first_sprite` |
-| Palette banks | {palette_base} upward | Below {palette_base}. Fixed at bake time, not a runtime option |
+| Palette banks | {palette_base} upward, and bank 1 for text when the movie has subtitles or the menu is on | The rest below {palette_base}. Fixed at bake time, not a runtime option |
 | C-ROM tiles | 0 to {last_tile} | {tile_count} upward, {free_tiles} of them inside the ROM size the movie already needs |
 | P-ROM banks | {stream_banks}, starting at `FMV_FIRST_BANK` | The other banks, and the whole fixed megabyte |
-| Fix layer | Nothing | All of it. The library draws no text |
+| Fix layer | Nothing without subtitles or the menu. Subtitles take rows 21 to 24, the menu rows 25 to 29, the diagnostics rows 2 to 10 | Everything else |
 | LSPC mode, fix source, palette bank, bank latch | Set while the movie runs, put back on close | Yours, but you have to declare them. See below |
 
 Three of those deserve a sentence.
@@ -212,11 +257,12 @@ options.prom_bank = 3;
 **The palette base is a bake-time choice, not a runtime one.** A palette
 number is baked into every tile word in the stream, so moving it means
 re-baking with `--base-bank`. Everything else in the table moves at
-runtime.
+runtime. A picture smaller than the screen leaves bank 255 alone too, because
+its last colour is the backdrop, which is what shows around the picture.
 
 **Tile numbers are absolute.** The movie's dictionary occupies tiles 0 to
 {last_tile}, so your own tiles start at {tile_count}. Bake with
-`--tile-budget` to reserve room for yourself up front, before the
+`--max-banks` to reserve room for yourself up front, before the
 dictionary grows into the space you wanted.
 
 ## What it costs per frame

@@ -26,6 +26,7 @@ typedef struct {
 
 int fmv_run_fits(const fmv_stream_limits *limits, uint16_t address, uint16_t tiles,
                  uint16_t written);
+uint16_t fmv_resident_epochs(uint16_t epoch_count);
 int fmv_layout_fits(const fmv_layout *layout);
 
 #endif

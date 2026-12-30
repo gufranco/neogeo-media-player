@@ -1,6 +1,8 @@
 #include "fmv.h"
 
 #include "fmv_audio.h"
+#include "fmv_play.h"
+#include "fmv_subtitles.h"
 #include "guard.h"
 #include "hw.h"
 #include "timeline.h"
@@ -128,7 +130,8 @@ static void retire_sprite_grid(const fmv_player *player)
 static void blank_owned_palettes(const fmv_player *player)
 {
     volatile uint16_t *target = PALRAM + (player->movie->palette_base * PALETTE_WORDS);
-    uint16_t words = (uint16_t)(epoch_words(player) * 2u);
+    uint16_t words = (uint16_t)(epoch_words(player)
+                                * fmv_resident_epochs(player->movie->epoch_count));
 
     while (words--) {
         *target++ = 0;
@@ -252,6 +255,9 @@ fmv_options fmv_defaults(void)
     options.skip_pad = DEFAULT_SKIP_PAD;
     options.skip_start = DEFAULT_SKIP_START;
     options.audio = 1;
+    options.subtitles = 1;
+    options.menu = 0;
+    options.loop = 0;
     options.skip = 0;
     options.skip_user = 0;
     return options;
@@ -273,22 +279,8 @@ static void restore_machine(const fmv_options *options)
     PROM_BANK_SELECT = options->prom_bank;
 }
 
-void fmv_open(fmv_player *player, const fmv_movie *movie, const fmv_options *options)
+static void rewind_to_start(fmv_player *player)
 {
-    fmv_layout layout = movie_layout(movie, options);
-
-    player->movie = movie;
-    player->options = *options;
-    player->checked_frame = NO_FRAME;
-    player->faulted = 0;
-    player->open = 0;
-    if (!fmv_layout_fits(&layout)) {
-        player->faulted = 1;
-        return;
-    }
-    player->epoch_words = (uint16_t)(movie->epoch_palettes * PALETTE_WORDS);
-    player->sprite_offset = (uint16_t)((player->options.first_sprite - movie->first_sprite)
-                                       * SCB1_WORDS_PER_SPRITE);
     player->frame = 0;
     player->resident_epoch = 0;
     player->loading_epoch = 0;
@@ -296,6 +288,28 @@ void fmv_open(fmv_player *player, const fmv_movie *movie, const fmv_options *opt
     player->stream_bank = NO_BANK;
     player->updates = 0;
     player->audio_running = 0;
+}
+
+void fmv_open(fmv_player *player, const fmv_movie *movie, const fmv_options *options)
+{
+    fmv_layout layout = movie_layout(movie, options);
+
+    player->movie = movie;
+    player->options = *options;
+    player->checked_frame = NO_FRAME;
+    player->cue = FMV_NO_CUE;
+    player->faulted = 0;
+    player->refused = 0;
+    player->open = 0;
+    if (!fmv_layout_fits(&layout)) {
+        player->faulted = 1;
+        player->refused = 1;
+        return;
+    }
+    player->epoch_words = (uint16_t)(movie->epoch_palettes * PALETTE_WORDS);
+    player->sprite_offset = (uint16_t)((player->options.first_sprite - movie->first_sprite)
+                                       * SCB1_WORDS_PER_SPRITE);
+    rewind_to_start(player);
     player->open = 1;
 
     REG_LSPCMODE = LSPC_DISABLE_AUTOANIM;
@@ -304,6 +318,7 @@ void fmv_open(fmv_player *player, const fmv_movie *movie, const fmv_options *opt
     watchdog_kick();
     palettes_for_frame(player, 0);
     watchdog_kick();
+    fmv_subtitles_open(player);
     setup_sprite_grid(player);
 }
 
@@ -364,6 +379,10 @@ void fmv_seek(fmv_player *player, uint32_t frame)
 
 void fmv_prepare(fmv_player *player)
 {
+    if (player->faulted) {
+        return;
+    }
+    fmv_subtitles_follow(player);
     if (!fmv_ended(player)) {
         check_frame(player, player->frame);
     }
@@ -377,12 +396,21 @@ void fmv_set_audio(fmv_player *player, int on)
     }
 }
 
+void fmv_set_subtitles(fmv_player *player, int on)
+{
+    player->options.subtitles = (uint8_t)(on != 0);
+    if (!on) {
+        fmv_subtitles_hide(player);
+    }
+}
+
 void fmv_close(fmv_player *player)
 {
     if (!player->open) {
         return;
     }
     fmv_audio_halt(player);
+    fmv_subtitles_hide(player);
     retire_sprite_grid(player);
     blank_owned_palettes(player);
     restore_machine(&player->options);
@@ -398,6 +426,14 @@ int fmv_ended(const fmv_player *player)
 int fmv_faulted(const fmv_player *player)
 {
     return player->faulted;
+}
+
+fmv_result fmv_outcome(const fmv_player *player)
+{
+    if (player->refused) {
+        return FMV_REFUSED;
+    }
+    return player->faulted ? FMV_CORRUPT : FMV_FINISHED;
 }
 
 uint32_t fmv_position(const fmv_player *player)
@@ -418,41 +454,4 @@ uint16_t fmv_epoch(const fmv_player *player)
 uint16_t fmv_stream_bank(const fmv_player *player)
 {
     return player->stream_bank;
-}
-
-static int viewer_skipped(const fmv_player *player)
-{
-    const fmv_options *options = &player->options;
-
-    if (options->skip != 0) {
-        return options->skip(options->skip_user);
-    }
-    if (options->skip_pad != 0 && ((uint8_t)~REG_P1CNT & options->skip_pad) != 0) {
-        return 1;
-    }
-    return options->skip_start != 0 && ((uint8_t)~REG_STATUS_B & FMV_START) != 0;
-}
-
-fmv_result fmv_play(const fmv_movie *movie, const fmv_options *options)
-{
-    fmv_player player;
-    fmv_result outcome = FMV_FINISHED;
-
-    fmv_open(&player, movie, options);
-    fmv_start(&player);
-    while (!fmv_ended(&player)) {
-        if (viewer_skipped(&player)) {
-            outcome = FMV_SKIPPED;
-            break;
-        }
-        wait_vblank();
-        watchdog_kick();
-        fmv_tick(&player);
-        fmv_prepare(&player);
-    }
-    if (fmv_faulted(&player)) {
-        outcome = FMV_CORRUPT;
-    }
-    fmv_close(&player);
-    return outcome;
 }

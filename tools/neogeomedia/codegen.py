@@ -6,7 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Final
 
-from neogeomedia import crom, encode, epochs, fixtiles, frames, limits, subtitles
+from neogeomedia import crom, encode, epochs, fixtiles, frames, limits
 from neogeomedia import stream as stream_mod
 
 CROM_BANK_BYTES: Final = 128 << 20
@@ -58,10 +58,20 @@ _FIX_GLYPH_MACROS: Final = {
     "dash": "FIX_TILE_DASH",
 }
 
+_GLYPHS_TEMPLATE: Final = """#ifndef FMV_GLYPHS_H
+#define FMV_GLYPHS_H
+
+#define FIX_PALETTE {fix_palette}
+{fix_defines}
+
+#endif
+"""
+
 _HEADER_TEMPLATE: Final = """#ifndef MOVIE_DATA_H
 #define MOVIE_DATA_H
 
 #include "fmv.h"
+#include "fmv_glyphs.h"
 
 #define MOVIE_BAKER_VERSION_MAJOR {baker_major}
 #define MOVIE_BAKER_VERSION_MINOR {baker_minor}
@@ -105,12 +115,8 @@ _HEADER_TEMPLATE: Final = """#ifndef MOVIE_DATA_H
 #define MOVIE_AUDIO_PAGE_NUM {audio_page_num}u
 #define MOVIE_AUDIO_PAGE_DEN {audio_page_den}u
 #define MOVIE_SUBTITLE_COUNT {subtitle_count}
-#define MOVIE_SUBTITLE_COLUMNS {subtitle_columns}
-#define MOVIE_SUBTITLE_LINES {subtitle_lines}
+#define MOVIE_FIX_TILES {fix_tiles}
 #define MOVIE_SEEK_FRAMES {seek_frames}u
-
-#define FIX_PALETTE {fix_palette}
-{fix_defines}
 
 extern const unsigned char movie_index[];
 extern const unsigned char movie_keyframes[];
@@ -129,12 +135,25 @@ _MOVIE_TEMPLATE: Final = """#include "fmv.h"
 
 extern const unsigned char {stream_base_symbol}[];
 
+static const fmv_facts movie_facts = {{
+    .quality = MOVIE_TIER_NAME,
+    .tiles = {tiles}u,
+    .audio_hz = {audio_hz}u,
+    .image_width = {image_width}u,
+    .image_height = {image_height}u,
+    .frame_hold = {frame_hold}u,
+    .chroma_percent = {chroma_percent}u,
+    .crom_percent = {crom_percent}u,
+}};
+
 const fmv_movie {movie_symbol} = {{
     .index = movie_index,
     .keyframes = movie_keyframes,
     .palettes = movie_palettes,
     .epochs = movie_epochs,
     .subtitles = movie_subtitles,
+    .text_palette = movie_fix_palette,
+    .facts = &movie_facts,
     .stream_base = (uint32_t){stream_base_symbol},
     .frames = {frames}u,
     .keyframe_count = {keyframes}u,
@@ -142,6 +161,7 @@ const fmv_movie {movie_symbol} = {{
     .fps_den = {fps_den}u,
     .audio_page_num = {audio_page_num}u,
     .audio_page_den = {audio_page_den}u,
+    .seek_frames = {seek_frames}u,
     .epoch_count = {epochs}u,
     .epoch_palettes = {epoch_palettes}u,
     .epoch_slice = {epoch_slice}u,
@@ -151,8 +171,6 @@ const fmv_movie {movie_symbol} = {{
     .grid_rows = {rows}u,
     .max_updates = {max_updates}u,
     .subtitle_count = {subtitle_count}u,
-    .subtitle_columns = {subtitle_columns}u,
-    .subtitle_lines = {subtitle_lines}u,
 }};
 """
 
@@ -178,6 +196,10 @@ class SourceSettings:
     audio_pages: Fraction = Fraction(0)
     audio_hz: float = 0.0
     seek_frames: int = SEEK_FRAMES
+    subtitle_count: int = 0
+    fix_tiles: int = len(fixtiles.GLYPH_ORDER)
+    rows: int = stream_mod.GRID_ROWS
+    cols: int = stream_mod.GRID_COLS
 
 
 def baker_version() -> tuple[int, int]:
@@ -189,6 +211,10 @@ def fix_defines() -> str:
     return "\n".join(
         f"#define {macro} {fixtiles.GLYPHS[glyph]}" for glyph, macro in _FIX_GLYPH_MACROS.items()
     )
+
+
+def glyphs_header() -> str:
+    return _GLYPHS_TEMPLATE.format(fix_palette=FIX_PALETTE_BANK, fix_defines=fix_defines())
 
 
 def _generated_dir(build_dir: Path) -> Path:
@@ -246,16 +272,8 @@ def _movie_fields(result: encode.EncodeResult) -> dict[str, object]:
 def _layout_fields() -> dict[str, object]:
     return {
         "epoch_slice": epochs.PALETTE_WORDS_PER_FRAME,
-        "image_width": encode.FRAME_WIDTH,
-        "image_height": encode.FRAME_HEIGHT,
-        "cols": encode.GRID_COLS,
-        "rows": encode.GRID_ROWS,
         "fps_num": frames.VBLANK_FPS.numerator,
         "fps_den": frames.VBLANK_FPS.denominator,
-        "fix_palette": FIX_PALETTE_BANK,
-        "fix_defines": fix_defines(),
-        "subtitle_columns": subtitles.COLUMNS,
-        "subtitle_lines": subtitles.MAX_LINES,
         "movie_symbol": MOVIE_SYMBOL,
         "first_sprite": stream_mod.FIRST_SPRITE,
         "stream_base_symbol": STREAM_BASE_SYMBOL,
@@ -264,11 +282,7 @@ def _layout_fields() -> dict[str, object]:
     }
 
 
-def _subtitle_count(artifacts: dict[str, Path]) -> int:
-    return artifacts["subtitles"].stat().st_size // subtitles.RECORD_BYTES
-
-
-def _settings_fields(settings: SourceSettings, artifacts: dict[str, Path]) -> dict[str, object]:
+def _settings_fields(settings: SourceSettings) -> dict[str, object]:
     major, minor = baker_version()
     return {
         "tier_name": settings.tier_name,
@@ -278,7 +292,12 @@ def _settings_fields(settings: SourceSettings, artifacts: dict[str, Path]) -> di
         "seek_frames": settings.seek_frames,
         "audio_page_num": settings.audio_pages.numerator,
         "audio_page_den": settings.audio_pages.denominator or 1,
-        "subtitle_count": _subtitle_count(artifacts),
+        "subtitle_count": settings.subtitle_count,
+        "fix_tiles": settings.fix_tiles,
+        "cols": settings.cols,
+        "rows": settings.rows,
+        "image_width": settings.cols * encode.TILE_PX,
+        "image_height": settings.rows * encode.TILE_PX,
         "baker_major": major,
         "baker_minor": minor,
     }
@@ -295,7 +314,7 @@ def write_sources(
     fields = {
         **_movie_fields(result),
         **_layout_fields(),
-        **_settings_fields(settings, artifacts),
+        **_settings_fields(settings),
     }
     header = generated / "movie_data.h"
     header.write_text(_HEADER_TEMPLATE.format(**fields))

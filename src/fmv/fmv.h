@@ -25,8 +25,20 @@
 typedef enum {
     FMV_FINISHED = 0,
     FMV_SKIPPED = 1,
-    FMV_CORRUPT = 2
+    FMV_CORRUPT = 2,
+    FMV_REFUSED = 3
 } fmv_result;
+
+typedef struct {
+    const char *quality;
+    uint32_t tiles;
+    uint32_t audio_hz;
+    uint16_t image_width;
+    uint16_t image_height;
+    uint16_t frame_hold;
+    uint16_t chroma_percent;
+    uint16_t crom_percent;
+} fmv_facts;
 
 typedef struct {
     const uint8_t *index;
@@ -34,6 +46,8 @@ typedef struct {
     const uint8_t *palettes;
     const uint8_t *epochs;
     const uint8_t *subtitles;
+    const uint8_t *text_palette;
+    const fmv_facts *facts;
     uint32_t stream_base;
     uint32_t frames;
     uint32_t keyframe_count;
@@ -41,6 +55,7 @@ typedef struct {
     uint32_t fps_den;
     uint32_t audio_page_num;
     uint32_t audio_page_den;
+    uint32_t seek_frames;
     uint16_t epoch_count;
     uint16_t epoch_palettes;
     uint16_t epoch_slice;
@@ -50,8 +65,6 @@ typedef struct {
     uint16_t grid_rows;
     uint16_t max_updates;
     uint16_t subtitle_count;
-    uint16_t subtitle_columns;
-    uint16_t subtitle_lines;
 } fmv_movie;
 
 typedef int (*fmv_skip_fn)(void *user);
@@ -70,6 +83,9 @@ typedef struct {
     uint8_t skip_pad;
     uint8_t skip_start;
     uint8_t audio;
+    uint8_t subtitles;
+    uint8_t menu;
+    uint8_t loop;
     fmv_skip_fn skip;
     void *skip_user;
 } fmv_options;
@@ -85,10 +101,12 @@ typedef struct {
     uint16_t sprite_offset;
     uint16_t stream_bank;
     uint16_t updates;
+    uint16_t cue;
     uint32_t checked_frame;
     uint8_t audio_running;
     uint8_t open;
     uint8_t faulted;
+    uint8_t refused;
 } fmv_player;
 
 fmv_options fmv_defaults(void);
@@ -104,6 +122,7 @@ void fmv_resume(fmv_player *player);
 void fmv_seek(fmv_player *player, uint32_t frame);
 void fmv_prepare(fmv_player *player);
 void fmv_set_audio(fmv_player *player, int on);
+void fmv_set_subtitles(fmv_player *player, int on);
 void fmv_close(fmv_player *player);
 
 int fmv_ended(const fmv_player *player);

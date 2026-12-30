@@ -8,6 +8,7 @@ from neogeomedia import denoise, encode, frames, quality
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fmv-core-python" / "fixtures" / "synthetic.mp4"
+PLAIN = encode.EncodeOptions(dither=0.0)
 
 
 def scored(strength: float, error: float, tiles: int) -> denoise.Score:
@@ -65,7 +66,7 @@ class TestMeasure:
 
         # Act
         scores = denoise.measure(
-            FIXTURE, tier, start=0.0, window=1.0, candidates=(0.0, 4.0), dither=0.0
+            FIXTURE, tier, start=0.0, window=1.0, candidates=(0.0, 4.0), base=PLAIN
         )
 
         # Assert
@@ -81,7 +82,7 @@ class TestMeasure:
 
         # Act
         none, heavy = denoise.measure(
-            FIXTURE, tier, start=0.0, window=1.0, candidates=(0.0, 8.0), dither=0.0
+            FIXTURE, tier, start=0.0, window=1.0, candidates=(0.0, 8.0), base=PLAIN
         )
 
         # Assert
@@ -102,7 +103,7 @@ class TestMeasure:
 
         # Act
         (score,) = denoise.measure(
-            FIXTURE, tier, start=0.0, window=1.0, candidates=(0.0,), dither=0.0
+            FIXTURE, tier, start=0.0, window=1.0, candidates=(0.0,), base=PLAIN
         )
 
         # Assert

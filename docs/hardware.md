@@ -53,11 +53,11 @@ These were comments in the player's C source, which the project's rules keep out
 
 The address port sits at 0x3C0000 and the data port immediately after it, so one 32-bit write lands both: the high word in the address port and the low word in the data port. That halves the instruction count of a scattered write, which is the shape the overlay draws in and the shape the stream falls back to when a run covers a single slot. The technique is the one libNG uses in its raster command processor.
 
-### [`menu.h`](../src/player/menu.h)
+### [`fmv_menu.h`](../src/fmv/fmv_menu.h)
 
 What the debug page reports. Everything here is either a fact of the bake or a live measurement the player can take cheaply once a frame.
 
-### [`menu.c`](../src/player/menu.c)
+### [`fmv_menu.c`](../src/fmv/fmv_menu.c)
 
 The fix layer is 32 rows but the raster only shows rows 2 to 29, so the panel is anchored to row 29 rather than to the nominal bottom. The panel reaches the edge but its contents do not. A television overscans, losing something like the outermost cell on every side, so text written on the last visible row is text the viewer may never see. The bottom row is left as padding for that reason.
 
@@ -65,4 +65,12 @@ Right-aligned so a value that grows a digit does not shift the label beside it, 
 
 One row per frame. Writing the whole page at once is several hundred cells, which does not fit in vblank: the writes spill into active display and the sprite layer comes back shredded. Spread this way the page costs about as much as a single row of text.
 
-Subtitles sit two rows above the transport panel so the two never fight for the same cells, and far enough inside the raster that a television losing its outermost row still shows the whole line.
+### [`fmv_subtitles.c`](../src/fmv/fmv_subtitles.c)
+
+Subtitles take rows 21 to 24, just above the transport panel, so the two never fight for the same cells, and far enough inside the raster that a television losing its outermost row still shows the whole line. Each line is two cells high, which leaves room for the one-pixel edge above and below its glyphs and sets the lines 10 pixels apart. The cells are drawn by the baker, one tile for each different cell, so the player copies tile numbers and composes nothing.
+
+They are drawn from `fmv_prepare`, after the frame's own tiles, because a sprite written late tears the film while a letter written late does not.
+
+### [`fmv_play.c`](../src/fmv/fmv_play.c)
+
+A button counts only when it goes down while the film plays. Reading the level instead closed a film at once in any game that opens it on Start, because Start is still down a few fields later.

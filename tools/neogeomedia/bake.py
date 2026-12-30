@@ -65,6 +65,7 @@ class BakeRequest:
     quality: str | None = None
     tile_budget: int = 0
     stop_when_over_budget: bool = False
+    open_ended: bool = False
     audio_rate_hz: float | None = None
     subtitles: Path | None = None
     audio: bool = True
@@ -224,6 +225,7 @@ def _encode_options(request: BakeRequest) -> EncodeOptions:
         scene_cut_floor=request.scene_cut_floor,
         tile_budget=request.tile_budget,
         stop_when_over_budget=request.stop_when_over_budget,
+        open_ended=request.open_ended,
         collect_rendered=False,
     )
 
@@ -398,6 +400,7 @@ def _request_from(
         scene_cut_floor=measured.scene_cut_floor,
         palette_epoch_seconds=measured.palette_epoch_seconds,
         stop_when_over_budget=args.stop_when_over_budget,
+        open_ended=args.open_ended,
         palette_count=args.palette_count,
         base_bank=args.base_bank,
         keyframe_interval=args.keyframe_interval,
@@ -410,17 +413,25 @@ def _request_from(
     )
 
 
+def _refusal(args: argparse.Namespace, report: dict[str, object]) -> str:
+    if not (report["dictionary_full"] or report["budget_exceeded"]):
+        return (
+            f"the film ends {report['seconds']} seconds in, short of the {args.duration:g} "
+            "asked for. Leave --duration out to bake to the film's end."
+        )
+    return (
+        f"the dictionary ran out at tier '{args.quality}': "
+        f"{report['tile_count']} tiles with the film unfinished. "
+        "Everything past that point stops tracking the source. "
+        "Choose a cheaper tier, or run the cartridge tool with "
+        "--quality search to measure one."
+    )
+
+
 def _finish(args: argparse.Namespace, outcome: BakeOutcome) -> int:
     report = outcome.report()
     if _overran(report):
-        print(
-            f"the dictionary ran out at tier '{args.quality}': "
-            f"{report['tile_count']} tiles with the film unfinished. "
-            "Everything past that point stops tracking the source. "
-            "Choose a cheaper tier, or run the cartridge tool with "
-            "--quality search to measure one.",
-            file=sys.stderr,
-        )
+        print(_refusal(args, report), file=sys.stderr)
     if args.bundle is not None and not _overran(report):
         layout = write_movie_bundle(args.bundle, outcome)
         print(f"wrote a drop-in bundle to {layout.root}", file=sys.stderr)
@@ -433,6 +444,7 @@ def _finish(args: argparse.Namespace, outcome: BakeOutcome) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = bakeargs.parse_args(sys.argv[1:] if argv is None else argv)
+    args.open_ended = args.duration is None
     args.duration = bakeargs.resolve_duration(args)
     _announce_silence(args.source, silent=args.silent)
     tier = bakeargs.resolve_quality(args)

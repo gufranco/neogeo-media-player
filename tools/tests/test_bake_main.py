@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from neogeomedia import bake, bundle, soundtrack
-from tests.bakehelp import SYNTHETIC_FILM, small_argv, tone_clip
+from tests.bakehelp import SYNTHETIC_FILM, lavfi_clip, small_argv, tone_clip
 from tests.cartridgehelp import header, last_report
 
 pytestmark = pytest.mark.ffmpeg
@@ -30,6 +30,42 @@ class TestCommandLine:
         assert code == 0
         assert json.loads(report.read_text())["frames"] == 11
         assert "tile_count" in capsys.readouterr().out
+
+    def test_a_film_whose_sound_outlasts_its_picture_bakes_to_its_last_frame(self, tmp_path):
+        # Arrange
+        film = lavfi_clip(
+            tmp_path / "tail.mp4",
+            "testsrc=size=320x240:rate=24:duration=0.5",
+            "sine=frequency=440:duration=1",
+        )
+        report, drop_in = tmp_path / "report.json", tmp_path / "drop-in"
+        argv = small_argv(
+            film, tmp_path / "build", "--bundle", str(drop_in), "--report-json", str(report)
+        )
+        window = argv.index("--duration")
+
+        # Act
+        code = bake.main([*argv[:window], *argv[window + 2 :]])
+
+        # Assert
+        assert code == 0
+        assert json.loads(report.read_text())["seconds"] == pytest.approx(0.5, abs=0.05)
+        assert (drop_in / "fmv.mk").is_file()
+
+    def test_a_window_past_the_end_of_the_film_is_refused_by_name(
+        self, synthetic_clip, tmp_path, capsys
+    ):
+        # Arrange
+        argv = small_argv(synthetic_clip, tmp_path / "build", duration="1.5")
+
+        # Act
+        code = bake.main(argv)
+
+        # Assert
+        said = capsys.readouterr().err
+        assert code == bake.OVERRAN
+        assert "short of the 1.5 asked for" in said
+        assert "ran out" not in said
 
     def test_main_emits_a_bundle_when_asked_for_one(self, synthetic_clip, tmp_path, capsys):
         # Arrange

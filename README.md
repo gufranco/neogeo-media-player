@@ -26,7 +26,7 @@ English | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | [繁�
 
 <img src="readme/demo.gif" alt="Six seconds of the Sintel trailer playing from the built Neo Geo cartridge, drawn from the cartridge's stream" width="640">
 
-<sub>Six seconds of the Sintel trailer from the built cartridge at the console's own 320x224, drawn from the cartridge's stream after a headless geolith capture matched that drawing pixel for pixel above the position bar. The same film opens the Master System and Game Gear player's README. Sintel is by the Blender Foundation, CC BY 3.0.</sub>
+<sub>Six seconds of the Sintel trailer from the built cartridge at the console's own 320x224, drawn from the cartridge's stream. Three frames captured from a headless geolith run match that drawing pixel for pixel. The same film opens the Master System and Game Gear player's README. Sintel is by the Blender Foundation, CC BY 3.0.</sub>
 
 </div>
 
@@ -137,7 +137,7 @@ feature a console cannot carry says "Not possible" with the hardware reason.
 | Black bars baked into a source are found and cropped | Yes | Yes | Yes |
 | Picture and sound step down from the best until the film fits | Yes. `--quality search` bakes down a 35-rung ladder, and sound takes the highest rate that still fits | Yes. A bake that overruns the cartridge steps the frame rate down through the same search, and sound goes last | Yes, the same search as the Master System |
 | The largest standard cartridge, no added hardware | Yes, 128 MiB of character ROM | Yes, 1 MB, the most any Sega mapper revision decodes | Yes, 1 MB, the same mapper |
-| Ordered dithering | Yes, `--dither`, on by default | Yes, `--dither`, on by default | Yes, `--dither`, on by default |
+| Dithering | Yes, `--dither`, on by default | Yes, `--dither`, on by default | Yes, `--dither`, on by default |
 | Palettes refit as the film changes | Yes, per scene | Yes, per frame, kept while they still fit | Yes, per frame, from 4096 colours |
 | Sound with no added hardware | Yes, ADPCM-B on the YM2610 | Yes, tone synthesis on the PSG | Yes, tone synthesis on the PSG, routed left and right on the headphones from a stereo source |
 | A silent build that gives sound's room to the picture | Yes, `--silent`. Sound has its own ROM, so leaving it out frees no picture room | Yes, `--silent` | Yes, `--silent` |
@@ -374,7 +374,7 @@ game_redraw();
 |---|---|---|
 | Sprites | 20, from `options.first_sprite` | Every other sprite |
 | Palette banks | From the bake's `--base-bank` upward | Everything below it |
-| C-ROM tiles | 0 up to the dictionary size | The rest of the 128 MiB, reserved up front with `--tile-budget` |
+| C-ROM tiles | 0 up to the dictionary size | The rest of the 128 MiB, reserved up front with `--tile-budget`, which also paces the bake: a busy scene is redrawn more coarsely to stay inside it |
 | P-ROM banks | As many as the stream needs, from `FMV_FIRST_BANK` | The other banks, and the whole fixed megabyte |
 | Fix layer | Nothing at all | All of it |
 | Z80 and the M1 ROM | Nothing, unless you ask for sound | Yours by default |
@@ -396,7 +396,7 @@ Tile cost is a property of the content rather than of the running time. Dense an
 
 `--quality search` is the default and consults no table. It bakes `q01` first, and when that does not fit it doubles its stride, `q02`, `q04`, `q08`, until something fits, then bisects the span that doubling just proved. Cost falls strictly from each rung to the next, so the rungs that fit are a block at the bottom of the ladder and only its boundary has to be found. A film settling deep costs about nine bakes rather than thirty.
 
-A rung has to fit on its own terms. Rate control degrades a picture to keep it inside the budget, so a rung that only fits because the controller reached its ceiling does not count as fitting.
+A rung has to fit on its own terms. The bake never coarsens a busy scene to make a rung fit: the rung either holds from the first frame to the last inside the cartridge, or the search moves to the next one.
 
 Every rung it settles is written to [`neogeomedia-tiers.json`](neogeomedia-tiers.json), which is meant to be committed: what it holds is a property of the film and the ladder rather than of one workstation, so checking it in lets anyone building the same cartridge skip the same bakes.
 
@@ -432,39 +432,39 @@ Each of these was built and measured before being turned off. [`CHANGELOG.md`](C
 - **A calibration anchor on a frame-hold rung**: the hold rungs had been extrapolated, up to 26% optimistic; a fourth anchor measures them
 - **24 short calibration windows**: window count, not sample length, sets the accuracy. 3 windows read 0.62 of the true rate and 12 read 0.91; 24 land within a percent for 72 seconds of sampling
 - **Measured denoise per film**: a two-second window at 0, 1, 2 and 4, scored against the undenoised source on the blurred error. It picks 1 for the Popeye cartoon, 1.7% lower error with fewer tiles, and 0 for the other five films
-- **Dots placed by how the tile looks**: each tile is drawn by a search that moves its pixels until the tile, blurred as the eye blurs it, sits closest to the film. With redraws judged the same way, blurred error falls 12.6% to 37.3% on the six regression films at `q17`, 26.2% on average, for 4.4% more tiles, against the pattern dither it replaced. Tiles that would be identical stay identical, so they are still stored once
+- **Dots placed by how the tile looks**: each tile is drawn by a search that moves its pixels until the tile, blurred as the eye blurs it, sits closest to the film. With redraws judged the same way, blurred error falls 13.1% to 40.7% on the six regression films at `q17`, 27.6% on average, for 4.4% more tiles, against the pattern dither it replaced. Tiles that would be identical stay identical, so they are still stored once
 - **Palette entry migration**: each bank's weakest colour moves to the part of the bank with the most error, up to ten rounds, kept only when error falls. 1.3% to 5.4% lower blurred error on all six films, with equal or fewer tiles
 
 ### What a cartridge costs
 
-The same four clips at `q17`, as tiles per minute and as the runtime a full 128 MiB C-ROM would hold:
+Five of the regression films at `q17`, as tiles per minute and as the runtime a full 128 MiB C-ROM would hold:
 
 | Clip | Tiles per minute | Fits |
 |:-----|-----------------:|-----:|
-| Big Buck Bunny, animation | 56,622 | 18.5 min |
-| blue_sky, live action | 287,279 | 3.7 min |
-| mobcal, live action | 409,600 | 2.6 min |
-| parkrun, live action | 616,623 | 1.7 min |
+| Popeye for President, cartoon | 85,981 | 12.2 min |
+| Sintel trailer, 3D animation | 98,131 | 10.7 min |
+| Hong Kong evening, live action | 261,675 | 4.0 min |
+| Colourful bird, live action | 200,457 | 5.2 min |
+| Bhagoria dance, live action | 314,906 | 3.3 min |
 
 Flat-shaded animation is the best case for a tile dictionary by a wide margin. A feature shot on film wants a rung far down the ladder, and `search` is how to find which one. Nothing shortens a film to make it fit: a source that fits on no rung is refused with the `--duration` that would fit.
 
 ### The reference cartridge
 
-Big Buck Bunny is the test subject rather than the product: freely licensed, long enough to stress the dictionary, and unchanging between runs, so numbers taken from it are comparable.
+Popeye for President is the test subject rather than the product: in the public domain, long enough to stress the dictionary, and unchanging between runs, so numbers taken from it are comparable.
 
 | Quantity | Value |
 |---|---|
-| Rung | `q17`, colour at 37% |
-| Frames | 35,274 at 59.2 fps, no holds |
-| C-ROM | 846,784 tiles, 81% of 128 MiB |
-| Palette epochs | 120, cadence from 6.0 measured cuts per minute |
+| Rung | `q17` |
+| Frames | 21,898 at 59.2 fps, no holds |
+| C-ROM | 530,199 tiles, 50.6% of 128 MiB |
+| Palette epochs | 97 |
 | Audio | 55,555 Hz, the chip's ceiling |
-| Displayed error | 0.0010116 |
-| Cartridge | 158 MB |
+| Displayed error | 0.0008331 |
 
 Audio and video stay locked. Read off the player's own diagnostics counters, the player runs 8 to 9 frames behind the vblank count at 1,800 frames and at 12,000, so the offset is the cost of booting before the movie starts rather than drift. Audio starts immediately after frame 0 is applied and the YM2610 then streams from the same crystal as the raster. The soundtrack is resampled to the chip's exact, fractional rate, so the sound does not drift against the picture. A seek rounds to the nearest page, which is up to 4.6 ms at the highest rate.
 
-A five minute source with grain added at the cartridge's own resolution was built to sit at the edge of the C-ROM deliberately. `--quality search` settled it at `q01` in a single bake at 209,667 tiles per minute, so five minutes came to 1,048,338 tiles against a ceiling of 1,048,576. The 150 MB cartridge boots in MAME and draws the picture with the grain intact.
+A five minute source with grain added at the cartridge's own resolution was built to sit at the edge of the C-ROM deliberately: 1,048,338 tiles against a ceiling of 1,048,576. The 150 MB cartridge boots in MAME and draws the picture with the grain intact.
 
 ## Verification
 
@@ -645,7 +645,7 @@ About eight minutes for a ten minute source, scaling with runtime. Calibration r
 <summary><strong>How much runtime fits?</strong></summary>
 <br>
 
-It depends on how much novel detail the content carries rather than on length. Flat-shaded animation reaches roughly 18 minutes at `q17`; grainy live action reaches under two. Audio caps at about 10 minutes at the chip's 55.6 kHz ceiling, and longer sources get the highest rate that still ends on an addressable page.
+It depends on how much novel detail the content carries rather than on length. At `q17` a cartoon reaches roughly 12 minutes and busy live action about 3 to 5. Audio caps at about 10 minutes at the chip's 55.6 kHz ceiling, and longer sources get the highest rate that still ends on an addressable page.
 
 </details>
 
@@ -674,6 +674,6 @@ force lives once in the core.
 
 [MIT](LICENSE).
 
-Built with [ngdevkit](https://github.com/dciabrin/ngdevkit). Verified against [geolith](https://github.com/libretro/geolith-libretro) and [MAME](https://github.com/mamedev/mame). The demo film is the Sintel trailer, and the test footage is Big Buck Bunny and Tears of Steel, all by the Blender Foundation under CC BY.
+Built with [ngdevkit](https://github.com/dciabrin/ngdevkit). Verified against [geolith](https://github.com/libretro/geolith-libretro) and [MAME](https://github.com/mamedev/mame). The demo film is the Sintel trailer, by the Blender Foundation under CC BY 3.0. Every test film's author and licence is in [`tools/clips.manifest.json`](tools/clips.manifest.json).
 
 ngdevkit is LGPL-3.0 and this project is MIT. Two conventions were followed rather than invented: that an object whose file name contains `__bank` belongs in switchable program ROM, and that a cartridge is declared through a `rom.mk` and built through a `Makefile` that includes it. Both are interface rather than implementation. No file from ngdevkit or from `ngdevkit-examples` is copied into this repository, and the [cutscene example](examples/cutscene) fetches a stock project at build time instead of vendoring one. The cartridges built here link ngdevkit's libraries, which is the use LGPL-3.0 is written for. No binary is distributed from this repository; everything ships as source.

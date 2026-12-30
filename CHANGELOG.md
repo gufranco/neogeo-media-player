@@ -37,7 +37,7 @@ few frames with an even share of the tiles left. Any scene busier than the
 average looked like an overrun, so its redraw threshold climbed, up to 4,096
 times, however empty the cartridge would end.
 
-Popeye for President, 370 seconds at `q17`, ends at 522,769 tiles, half of the
+Popeye for President, 370 seconds at `q17`, ends at 530,199 tiles, half of the
 character ROM. Its pacing still raised the threshold for 7.6 seconds, over 100
 times for 1.5 seconds of a pan at 1:27. Rebaked at under 4 times, that pan
 already showed 0.030 blurred error against 0.011 without pacing. Reaching the
@@ -47,6 +47,15 @@ spare settled lower on the ladder than they had to.
 A rung now keeps its own threshold from the first frame to the last. A film
 that does not fit takes the next rung, or is refused with the duration that
 fits. Pacing is left for a budget the caller sets with `--tile-budget`.
+
+A film a few frames shorter than its file claims was refused too. The Hong Kong
+clip's file says 10.615 seconds and its video ends two frames sooner, and the
+baker read the missing frames as a full dictionary, with 46,129 of 1,048,576
+tiles used, and wrote no bundle. Two frames are now allowed, as the decoder
+already did, and with no `--duration` a bake runs to the film's last frame
+however long the sound or the file goes on. A window that asks for more film
+than there is stays refused, and the message says where the film ends. A decode
+that fails still raises its own error.
 
 The menu's clock also dropped the hundreds digit, so 172 minutes read 72:09. It
 shows three minute digits from 100 minutes on. That change to

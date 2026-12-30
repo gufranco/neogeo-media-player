@@ -11,6 +11,7 @@ from fmvcore import colour
 from neogeomedia import crom, drawing, neocolor, palettes, redraw, stream
 from neogeomedia.dictionary import TileDictionary
 from neogeomedia.encodeoptions import EncodeOptions
+from neogeomedia.frames import MAX_SHORTFALL
 from neogeomedia.ratecontrol import RateController
 from neogeomedia.screen import Screen
 
@@ -267,6 +268,7 @@ class _Encoder:
         self.pending = np.zeros((GRID_ROWS, GRID_COLS), dtype=bool)
         self.hold = max(1, options.frame_hold)
         self.held: Incoming | None = None
+        self.stopped = False
 
     def _source(
         self, index: int, incoming: Incoming
@@ -357,7 +359,8 @@ class _Encoder:
         self._append(updates, keyframe)
         self.updates_per_frame[index] = len(updates)
         self._record(index, incoming)
-        return _should_stop(self.dictionary, self.options)
+        self.stopped = _should_stop(self.dictionary, self.options)
+        return self.stopped
 
     def _record(self, index: int, incoming: Incoming) -> None:
         _record_frame(
@@ -393,9 +396,15 @@ class _Encoder:
             blurred_error=_mean(totals.blurred_error_total, totals.blurred_frames),
             peak_tolerance=totals.peak_tolerance,
             budget_exceeded=bool(options.tile_budget > 0 and tile_count >= options.tile_budget),
-            truncated=bool(self.total_frames > 0 and len(movie) < self.total_frames),
+            truncated=self._cut_short(),
             rate_control_exhausted=bool(ceiling > 0.0 and totals.peak_tolerance >= ceiling),
         )
+
+    def _cut_short(self) -> bool:
+        missing = self.total_frames - len(self.movie)
+        if self.stopped:
+            return missing > 0
+        return not self.options.open_ended and missing > MAX_SHORTFALL
 
     def result(self) -> EncodeResult:
         updates_per_frame = self.updates_per_frame[: len(self.movie)]

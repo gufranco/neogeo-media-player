@@ -98,7 +98,12 @@ The rung this cart was baked at, for the overlay to display.
 
 #### `BakeRequest`
 
-Sample rate for the voice ROM, or None to take the highest that fits.
+`open_ended` says no duration was asked for, so the film's last frame ends the
+bake. A file's stated duration often runs past its picture, because the sound
+does, and that is not a film cut short. With a duration, a film more than
+`frames.MAX_SHORTFALL` frames short of it is refused.
+
+`audio_rate_hz` is the sample rate for the voice ROM, or None to take the highest that fits.
 
 There is no sensible constant here. The ceiling is the chip's, the floor
 is however slow the sample has to run to end on an addressable page, and

@@ -25,4 +25,5 @@ class EncodeOptions:
     tile_budget: int = 0
     max_tolerance_scale: float = 4096.0
     stop_when_over_budget: bool = False
+    open_ended: bool = False
     dither: float = palettes.MAX_DITHER

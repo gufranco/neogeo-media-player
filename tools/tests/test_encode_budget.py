@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from neogeomedia import encode
+from neogeomedia import encode, neocolor
 from tests.encodehelp import (
     HEIGHT,
     SLOT_COUNT,
@@ -91,6 +91,25 @@ class TestDictionaryCeiling:
 
         # Assert
         assert (result.stats.truncated, result.stats.dictionary_full) == (True, True)
+
+    @pytest.mark.parametrize(
+        ("asked", "open_ended", "truncated"),
+        [(5, False, False), (6, False, True), (6, True, False)],
+        ids=["two-frames-short", "three-frames-short", "baked-to-its-end"],
+    )
+    def test_a_film_that_ends_early_is_cut_short_only_past_two_frames_asked_for(
+        self, asked, open_ended, truncated
+    ):
+        # Arrange
+        clip = flat_clip(3, filler_colour())
+        tiles = encode.to_tiles(neocolor.rgb_to_color_index(clip)).reshape(-1, 16, 16)
+        settings = options(open_ended=open_ended)
+
+        # Act
+        result = encode.encode_stream([clip], settings, sample_tiles=tiles, total_frames=asked)
+
+        # Assert
+        assert (result.stats.frames, result.stats.truncated) == (3, truncated)
 
     def test_an_unfilled_dictionary_reports_room_left(self):
         # Arrange

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import struct
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO, Final
 
@@ -65,22 +66,20 @@ def build_header(
     return bytes(header)
 
 
+def _blocks(handle: BinaryIO, chunk_bytes: int) -> Iterator[bytes]:
+    return iter(lambda: handle.read(chunk_bytes), b"")
+
+
 def _copy(source: Path, target: BinaryIO, chunk_bytes: int) -> None:
     with source.open("rb") as handle:
-        while True:
-            block = handle.read(chunk_bytes)
-            if not block:
-                return
+        for block in _blocks(handle, chunk_bytes):
             target.write(block)
 
 
 def _interleave(first: Path, second: Path, target: BinaryIO, chunk_bytes: int) -> None:
     with first.open("rb") as left, second.open("rb") as right:
-        while True:
-            a = left.read(chunk_bytes)
-            b = right.read(chunk_bytes)
-            if not a and not b:
-                return
+        halves = zip(_blocks(left, chunk_bytes), _blocks(right, chunk_bytes), strict=True)
+        for a, b in halves:
             merged = bytearray(len(a) + len(b))
             merged[0::2] = a
             merged[1::2] = b

@@ -26,8 +26,6 @@
 #define MENU_MUTE_COL    (MENU_SPEED_COL + 3)
 #define MENU_MUTE_TEXT   "MUTE"
 
-#define SECONDS_PER_MINUTE 60u
-
 static uint16_t fix_word(uint16_t tile)
 {
     return (uint16_t)((FIX_PALETTE << 12) | (tile & 0x0FFF));
@@ -43,16 +41,24 @@ static uint32_t frame_to_seconds(uint32_t frame)
     return timeline_frame_to_seconds(frame, MOVIE_FPS_NUM, MOVIE_FPS_DEN);
 }
 
+static void draw_digit(uint16_t col, uint16_t row, uint8_t digit)
+{
+    fix_poke(col, row, (uint16_t)(FIX_TILE_DIGIT0 + digit));
+}
+
 static void draw_clock(uint16_t col, uint16_t row, uint32_t seconds)
 {
-    uint32_t minutes = seconds / SECONDS_PER_MINUTE;
-    uint32_t rest = seconds % SECONDS_PER_MINUTE;
+    uint8_t digits[TIMELINE_CLOCK_DIGITS];
 
-    fix_poke(col, row, (uint16_t)(FIX_TILE_DIGIT0 + (minutes / 10u) % 10u));
-    fix_poke((uint16_t)(col + 1), row, (uint16_t)(FIX_TILE_DIGIT0 + minutes % 10u));
-    fix_poke((uint16_t)(col + 2), row, FIX_TILE_COLON);
-    fix_poke((uint16_t)(col + 3), row, (uint16_t)(FIX_TILE_DIGIT0 + rest / 10u));
-    fix_poke((uint16_t)(col + 4), row, (uint16_t)(FIX_TILE_DIGIT0 + rest % 10u));
+    timeline_clock(seconds, digits);
+    if (digits[0] != 0u) {
+        draw_digit((uint16_t)(col - 1u), row, digits[0]);
+    }
+    draw_digit(col, row, digits[1]);
+    draw_digit((uint16_t)(col + 1u), row, digits[2]);
+    fix_poke((uint16_t)(col + 2u), row, FIX_TILE_COLON);
+    draw_digit((uint16_t)(col + 3u), row, digits[3]);
+    draw_digit((uint16_t)(col + 4u), row, digits[4]);
 }
 
 static uint16_t glyph_for(char code)

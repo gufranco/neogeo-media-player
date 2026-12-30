@@ -2,6 +2,7 @@
 
 #define SUBTITLE_START_OFFSET 0u
 #define SUBTITLE_END_OFFSET   4u
+#define SECONDS_PER_MINUTE    60u
 
 static uint32_t subtitle_word(const unsigned char *table, uint16_t stride, uint16_t index,
                               uint16_t offset)
@@ -90,6 +91,18 @@ uint32_t timeline_frame_to_nearest_second(uint32_t frame, uint32_t num, uint32_t
         return 0u;
     }
     return (uint32_t)(((uint64_t)frame * den + num / 2u) / num);
+}
+
+void timeline_clock(uint32_t seconds, uint8_t digits[TIMELINE_CLOCK_DIGITS])
+{
+    uint32_t minutes = seconds / SECONDS_PER_MINUTE;
+    uint32_t rest = seconds % SECONDS_PER_MINUTE;
+
+    digits[0] = (uint8_t)((minutes / 100u) % 10u);
+    digits[1] = (uint8_t)((minutes / 10u) % 10u);
+    digits[2] = (uint8_t)(minutes % 10u);
+    digits[3] = (uint8_t)(rest / 10u);
+    digits[4] = (uint8_t)(rest % 10u);
 }
 
 uint16_t timeline_audio_page(uint32_t frame, uint32_t num, uint32_t den)

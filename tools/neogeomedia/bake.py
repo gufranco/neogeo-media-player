@@ -364,14 +364,13 @@ def _audio_rate_for(args: argparse.Namespace) -> float:
 
 
 def _tier_knobs(args: argparse.Namespace, tier: quality.Tier | None, frame_hold: int) -> TierKnobs:
-    tile_budget = quality.CROM_TILES if tier is not None else None
     return {
         "frame_hold": frame_hold,
         "audio_rate_hz": _audio_rate_for(args),
         "denoise": bakeargs.pick(args.denoise, tier.denoise if tier else None, 0.0),
         "chroma_weight": bakeargs.pick(args.chroma_weight, None, DEFAULT_CHROMA_WEIGHT),
         "quality": tier.name if tier is not None else args.quality,
-        "tile_budget": bakeargs.pick(args.tile_budget, tile_budget, 0),
+        "tile_budget": bakeargs.pick(args.tile_budget, None, 0),
         "tolerance": bakeargs.pick(
             args.tolerance, tier.tolerance if tier else None, bakeargs.DEFAULT_TOLERANCE
         ),

@@ -225,8 +225,8 @@ class TestSweepingAFilm:
 
         # Assert
         assert [entry.frame_hold for entry in points] == [*[1] * 30, 2, 3, 4, 5, 6]
-        assert points[0].tolerance == pytest.approx(0.00025)
-        assert points[16].tolerance == pytest.approx(0.002116, rel=1e-3)
+        assert points[0].tolerance == pytest.approx(0.00003)
+        assert points[16].tolerance == pytest.approx(0.000818, rel=1e-3)
         assert [entry.tolerance for entry in points[29:]] == pytest.approx([0.012] * 6)
         assert points[0].error < points[29].error
         assert min(entry.error for entry in points) > 0.0

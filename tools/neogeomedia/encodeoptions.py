@@ -10,7 +10,7 @@ class EncodeOptions:
     palette_count: int = 240
     base_bank: int = 16
     keyframe_interval: int = 90
-    tolerance: float = 0.00025
+    tolerance: float = 0.00003
     scene_cut_ratio: float = 0.90
     candidates: int = 12
     sample_stride: int = 8
@@ -23,7 +23,6 @@ class EncodeOptions:
     chroma_weight: float = palettes.DEFAULT_CHROMA_WEIGHT
     scene_cut_floor: float = 0.01
     tile_budget: int = 0
-    rate_control_gain: float = 4.0
     max_tolerance_scale: float = 4096.0
     stop_when_over_budget: bool = False
     dither: float = palettes.MAX_DITHER

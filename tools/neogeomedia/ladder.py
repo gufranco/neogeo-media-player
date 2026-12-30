@@ -15,7 +15,7 @@ from neogeomedia.encodeoptions import EncodeOptions
 
 SECONDS_PER_MINUTE: Final = 60.0
 
-FINEST_TOLERANCE: Final = 0.00025
+FINEST_TOLERANCE: Final = 0.00003
 COARSEST_TOLERANCE: Final = 0.012
 TOLERANCE_STEPS: Final = 30
 

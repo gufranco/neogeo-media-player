@@ -8,6 +8,8 @@ was paid for once and does not need paying for again.
 
 ## Contents
 
+- [A film that fits is never coarsened](#a-film-that-fits-is-never-coarsened)
+- [Fades without blocks](#fades-without-blocks)
 - [Sound that looks ahead and seeks clean](#sound-that-looks-ahead-and-seeks-clean)
 - [Tiles are drawn by how they look](#tiles-are-drawn-by-how-they-look)
 - [The blurred error averages light](#the-blurred-error-averages-light)
@@ -27,6 +29,52 @@ was paid for once and does not need paying for again.
 - [It plays on a board](#it-plays-on-a-board)
 - [What is left](#what-is-left)
 - [Standing rules for this project](#standing-rules-for-this-project)
+
+## A film that fits is never coarsened
+
+The baker paced every film against the cartridge's size, comparing the last
+few frames with an even share of the tiles left. Any scene busier than the
+average looked like an overrun, so its redraw threshold climbed, up to 4,096
+times, however empty the cartridge would end.
+
+Popeye for President, 370 seconds at `q17`, ends at 522,769 tiles, half of the
+character ROM. Its pacing still raised the threshold for 7.6 seconds, over 100
+times for 1.5 seconds of a pan at 1:27. Rebaked at under 4 times, that pan
+already showed 0.030 blurred error against 0.011 without pacing. Reaching the
+ceiling also made `--quality search` refuse the rung, so films with room to
+spare settled lower on the ladder than they had to.
+
+A rung now keeps its own threshold from the first frame to the last. A film
+that does not fit takes the next rung, or is refused with the duration that
+fits. Pacing is left for a budget the caller sets with `--tile-budget`.
+
+The menu's clock also dropped the hundreds digit, so 172 minutes read 72:09. It
+shows three minute digits from 100 minutes on. That change to
+`src/player/menu.c` has not run on a board.
+
+## Fades without blocks
+
+The README demo showed square patches in Sintel's fades that no average had
+caught. Three causes, all in dark or slow scenes:
+
+- **A change was read on rounded colours.** From nearly black to black both
+  round to the console's black, so the tile was never redrawn: black frames
+  kept a pattern of dots and a scene fading in kept black tiles. The film's
+  own pixels are compared now.
+- **Different dark tones shared one drawing.** Drawings are kept apart by the
+  cell's mean tone. On the second of Sintel around the black frames, blurred
+  error falls another 28%.
+- **The top rungs waited too long to redraw.** `q01` now redraws past 0.00003
+  instead of 0.00025, and `q02` to `q16` are spaced evenly up to `q17`, which
+  did not move.
+
+At `q01`, six seconds of Sintel against the film itself: 0.0087 blurred error
+with the pattern dither, 0.0062 with the dot search, 0.0041 with these three.
+A film short enough for `q01` spends more tiles, 2.48 times `q17` over the six
+films, and a longer one lands on whichever rung fits it, as before.
+
+Weighing a tile's mean tone more in the redraw rule was measured and left out:
+steps between tiles fell about 5% at equal tiles and the blurred error did not.
 
 ## Sound that looks ahead and seeks clean
 
@@ -83,17 +131,19 @@ film with the tile before its dots. It now compares what the console shows,
 by the same blurred look plus a tenth of the per-pixel distance, and a
 quarter of the worst 4 by 4 patch counts too.
 
-Against the old encoder over the same decoded frames:
+Against the old encoder, with the fixes to fades above included. Each
+cartridge is scored against the film as its own baker decoded it, in full
+colour, so the better reading of the film's colours is not counted:
 
 | Film | Blurred error | Per-pixel error | Tiles |
 |---|---:|---:|---:|
-| Synthetic | -37.3% | -29.0% | +13.6% |
-| Sintel trailer | -34.8% | -16.8% | +0.5% |
-| Popeye | -12.6% | -7.7% | +8.1% |
-| Bhagoria dance | -24.8% | -11.5% | -6.8% |
-| Hong Kong | -31.1% | -17.7% | +9.8% |
-| Bird | -16.6% | -9.0% | +1.2% |
-| Mean | -26.2% | -15.3% | +4.4% |
+| Synthetic | -36.4% | -51.6% | +12.4% |
+| Sintel trailer | -40.7% | -38.8% | +1.1% |
+| Popeye | -13.1% | -18.1% | +10.0% |
+| Bhagoria dance | -26.1% | -20.9% | -6.9% |
+| Hong Kong | -31.5% | -40.8% | +9.3% |
+| Bird | -17.9% | -16.9% | +0.7% |
+| Mean | -27.6% | -31.2% | +4.4% |
 
 A two-second window baked in 119 to 127 seconds and now takes 33 to 61.
 
@@ -107,8 +157,7 @@ Three settings were measured and left out:
   used to save tiles. Full colour weight looked closer for slightly fewer
   tiles at both `q17` and `q30`.
 
-So the ladder has one lever down to `q30`, the redraw threshold, from 0.00025
-to 0.012, and holds frames below that. Its costs were measured again and the
+So the ladder has one lever down to `q30`, the redraw threshold, up to 0.012, and holds frames below that. Its costs were measured again and the
 tier file moved to version 5, so a film settled before this is measured
 again. The picture has been checked in the encoder's own model; nothing in
 the player changed.

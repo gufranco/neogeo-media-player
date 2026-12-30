@@ -32,8 +32,9 @@ class TestSearching:
     @pytest.mark.parametrize(
         ("rate", "expected"),
         [
-            (60_000.0, "q01"),
-            (100_000.0, "q16"),
+            (40_000.0, "q01"),
+            (60_000.0, "q10"),
+            (97_000.0, "q16"),
             (140_000.0, "q23"),
             (250_000.0, "q31"),
             (400_000.0, None),
@@ -51,7 +52,7 @@ class TestSearching:
 
     def test_a_source_that_can_afford_the_best_rung_costs_one_bake(self):
         # Arrange
-        measure = Measurer(60_000.0)
+        measure = Measurer(40_000.0)
 
         # Act
         found = search(measure)
@@ -105,15 +106,15 @@ class TestSearching:
 
     def test_a_capped_bake_never_becomes_a_rate(self):
         # Arrange
-        measure = Measurer(100_000.0)
+        measure = Measurer(97_000.0)
 
         # Act
         found = search(measure)
 
         # Assert
         assert {name: rate for name, rate in found.rates.items() if rate is not None} == {
-            "q17": pytest.approx(100_000.0),
-            "q16": pytest.approx(103_500.0),
+            "q17": pytest.approx(97_000.0),
+            "q16": pytest.approx(104_469.0),
         }
 
     def test_a_fully_settled_source_bakes_nothing(self):

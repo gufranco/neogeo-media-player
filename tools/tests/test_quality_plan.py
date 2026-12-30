@@ -9,7 +9,7 @@ from neogeomedia import quality
 RATE = 100_000.0
 PLAN_VBLANK = 59.1856
 VBLANK = 59.185
-SHORTFALL = "this source does not fit at any quality tier; trim 9:29:35 and bake again"
+SHORTFALL = "this source does not fit at any quality tier; trim 9:30:25 and bake again"
 
 
 @pytest.fixture
@@ -124,7 +124,7 @@ class TestPlanReport:
 class TestPlanAgreesWithTheBake:
     def test_the_printed_choice_is_the_one_the_anchors_imply(self, source_name):
         # Arrange
-        anchors = {1.696: 1.9, 1.0: 1.0, 0.428: 0.5, 0.385: 0.4}
+        anchors = {2.475: 1.9, 1.0: 1.0, 0.429: 0.5, 0.385: 0.4}
 
         # Act
         text = plan(source_name, 20.0, anchors)
@@ -197,7 +197,7 @@ class TestTheCodeNeverTrims:
 
         # Assert
         assert message is not None
-        assert "trim 9:29:35" in message
+        assert "trim 9:30:25" in message
 
     def test_a_long_source_gives_up_sample_rate_and_keeps_its_runtime(self):
         # Arrange
@@ -218,5 +218,5 @@ class TestTheCodeNeverTrims:
         fit = quality.survey(minutes, RATE)[-1]
 
         # Assert
-        assert fit.trim_minutes == pytest.approx(569.583333, abs=1e-6)
+        assert fit.trim_minutes == pytest.approx(570.416667, abs=1e-6)
         assert fit.minutes == 600.0

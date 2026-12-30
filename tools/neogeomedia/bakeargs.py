@@ -13,7 +13,7 @@ from neogeomedia import content, epochs, frames, limits, quality
 DEFAULT_PALETTE_COUNT: Final = 240
 DEFAULT_BASE_BANK: Final = 16
 DEFAULT_KEYFRAME_INTERVAL: Final = 90
-DEFAULT_TOLERANCE: Final = 0.00025
+DEFAULT_TOLERANCE: Final = 0.00003
 DEFAULT_SCENE_CUT_RATIO: Final = 0.90
 DEFAULT_CANDIDATES: Final = 12
 PROFILE_SECONDS: Final = 30.0

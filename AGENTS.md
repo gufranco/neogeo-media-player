@@ -225,5 +225,11 @@ runs on a board.
 
 ## What is not done
 
+Two changes have not run on a board. The menu's clock shows a third minute
+digit from 100 minutes on, drawn in the cell before the clock. The voice ROM
+now returns to the chip's starting state on every page a seek lands on, so a
+seek, a pause and resume, and Up twice should bring the sound back with no
+thump.
+
 The gaps against the family's requirements are listed in the state section of
 [FAMILY.md](FAMILY.md).

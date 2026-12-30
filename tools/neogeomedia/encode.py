@@ -72,6 +72,16 @@ def to_tiles(frame_colors: npt.NDArray[np.uint16]) -> npt.NDArray[np.uint16]:
     )
 
 
+def _moved(
+    current: npt.NDArray[np.uint8], previous: npt.NDArray[np.uint8]
+) -> npt.NDArray[np.bool_]:
+    apart = (current != previous).any(axis=2)
+    moved: npt.NDArray[np.bool_] = apart.reshape(GRID_ROWS, TILE_PX, GRID_COLS, TILE_PX).any(
+        axis=(1, 3)
+    )
+    return moved
+
+
 def _new_dictionary(options: EncodeOptions) -> TileDictionary:
     capacity = options.dictionary_capacity
     if options.tile_budget > 0:
@@ -253,7 +263,7 @@ class _Encoder:
         self.totals, self.controller = _Totals(), RateController(options)
         self.last_keyframe = -options.keyframe_interval
         self.drawer = drawing.Drawer(self.palette_sets[0], strength=options.dither)
-        self.previous: npt.NDArray[np.uint16] | None = None
+        self.previous: Incoming | None = None
         self.pending = np.zeros((GRID_ROWS, GRID_COLS), dtype=bool)
         self.hold = max(1, options.frame_hold)
         self.held: Incoming | None = None
@@ -263,14 +273,11 @@ class _Encoder:
     ) -> tuple[Incoming, npt.NDArray[np.uint16] | None, npt.NDArray[np.bool_]]:
         if index % self.hold == 0 or self.held is None:
             self.held = incoming
-        source, current = self.held, self.held.tiles
-        changed = (
-            np.ones((GRID_ROWS, GRID_COLS), dtype=bool)
-            if self.previous is None
-            else (current != self.previous).any(axis=(2, 3))
-        )
-        previous_source, self.previous = self.previous, current
-        return source, previous_source, changed
+        source = self.held
+        before, self.previous = self.previous, source
+        if before is None:
+            return source, None, np.ones((GRID_ROWS, GRID_COLS), dtype=bool)
+        return source, before.tiles, _moved(source.rgb, before.rgb)
 
     def _advance(self, index: int) -> None:
         leaving = self.epoch

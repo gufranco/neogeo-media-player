@@ -15,6 +15,10 @@ uint32_t timeline_seconds_to_frames(uint32_t seconds, uint32_t num, uint32_t den
 uint32_t timeline_frame_to_seconds(uint32_t frame, uint32_t num, uint32_t den);
 uint32_t timeline_frame_to_nearest_second(uint32_t frame, uint32_t num, uint32_t den);
 
+#define TIMELINE_CLOCK_DIGITS 5u
+
+void timeline_clock(uint32_t seconds, uint8_t digits[TIMELINE_CLOCK_DIGITS]);
+
 uint16_t timeline_audio_page(uint32_t frame, uint32_t num, uint32_t den);
 
 uint16_t timeline_bar_fill(uint32_t frame, uint32_t total, uint16_t span);

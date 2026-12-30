@@ -231,3 +231,26 @@ class TestWhichAudioPage:
 
         # Assert
         assert found == page
+
+
+class TestTheClocksDigits:
+    @pytest.mark.parametrize(
+        ("seconds", "digits"),
+        [
+            (0, [0, 0, 0, 0, 0]),
+            (61, [0, 0, 1, 0, 1]),
+            (5_999, [0, 9, 9, 5, 9]),
+            (6_000, [1, 0, 0, 0, 0]),
+            (10_329, [1, 7, 2, 0, 9]),
+        ],
+        ids=["0:00", "1:01", "99:59", "100:00", "172:09"],
+    )
+    def test_a_film_past_ninety_nine_minutes_keeps_its_hundreds(self, timeline, seconds, digits):
+        # Arrange
+        shown = (ctypes.c_uint8 * len(digits))()
+
+        # Act
+        timeline.timeline_clock(seconds, shown)
+
+        # Assert
+        assert list(shown) == digits

@@ -287,6 +287,23 @@ class TestAnOverrunIsAFailure:
         assert code == bake.OVERRAN
 
 
+class TestOnlyAnAskedForBudgetPaces:
+    @pytest.mark.parametrize(
+        ("flags", "budget"),
+        [((), 0), (("--tile-budget", "50000"), 50_000)],
+        ids=["the cartridge's own size", "a budget of the caller's"],
+    )
+    def test_a_rung_is_paced_only_by_a_budget_of_the_callers(self, tmp_path, capsys, flags, budget):
+        # Arrange
+        argv = small_argv(SYNTHETIC_FILM, tmp_path / "build", "--quality", "q17", *flags)
+
+        # Act
+        bake.main(argv)
+
+        # Assert
+        assert last_report(capsys.readouterr().out)["tile_budget"] == budget
+
+
 class TestASilentSourceSaysSo:
     def test_a_source_without_a_soundtrack_is_announced(self, tmp_path, capsys):
         # Arrange

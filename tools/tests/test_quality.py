@@ -59,7 +59,7 @@ class TestCapacity:
         ("name", "rate", "minutes"),
         [
             ("standard", 100_000.0, 10.48576),
-            ("extreme", 100_000.0, 33.078107),
+            ("extreme", 100_000.0, 32.164908),
             ("standard", 50_000.0, 20.97152),
         ],
         ids=["the reference rung", "a cheaper tier holds longer", "half the rate holds double"],
@@ -111,7 +111,7 @@ class TestSelection:
 
         # Assert
         assert fit is not None
-        assert fit.spare_minutes == pytest.approx(4.688030, abs=1e-6)
+        assert fit.spare_minutes == pytest.approx(2.897737, abs=1e-6)
         assert fit.trim_minutes == 0.0
 
 
@@ -125,8 +125,8 @@ class TestOvershoot:
 
         # Assert
         assert archival.fits is False
-        assert archival.overshoot == pytest.approx(3.234863, abs=1e-6)
-        assert archival.trim_minutes == pytest.approx(14.316667)
+        assert archival.overshoot == pytest.approx(4.720688, abs=1e-6)
+        assert archival.trim_minutes == pytest.approx(16.116667)
 
     def test_trimming_by_the_reported_amount_makes_it_fit(self):
         # Arrange

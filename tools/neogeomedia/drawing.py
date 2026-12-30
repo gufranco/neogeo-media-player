@@ -10,11 +10,12 @@ from neogeomedia import neocolor, palettes
 
 DOT_WEIGHT: Final = 0.1
 PASSES: Final = 2
+TONE_STEP: Final = 0.02
 BYTE_LEVELS: Final = 256
 _BYTE_LIGHT: Final = colour.srgb_to_linear(np.arange(BYTE_LEVELS) / colour.BYTE_MAX)
 
 Picks = npt.NDArray[np.uint8]
-Key = tuple[int, bytes]
+Key = tuple[int, bytes, bytes]
 
 
 def light_of(rgb: npt.NDArray[np.uint8]) -> npt.NDArray[np.float64]:
@@ -37,6 +38,17 @@ def _squared(pair: npt.NDArray[np.float32]) -> npt.NDArray[np.float64]:
     return total
 
 
+def _tones(
+    light: npt.NDArray[np.float64], rows: npt.NDArray[np.int64], columns: npt.NDArray[np.int64]
+) -> npt.NDArray[np.int16]:
+    side = palettes.TILE_PX
+    height, width, channels = light.shape
+    cells = light.reshape(height // side, side, width // side, side, channels).mean(axis=(1, 3))
+    look = colour.linear_to_oklab(cells[rows, columns])
+    tones: npt.NDArray[np.int16] = np.round(look / TONE_STEP).astype(np.int16)
+    return tones
+
+
 class Drawer:
     def __init__(self, palette_set: palettes.PaletteSet, *, strength: float) -> None:
         dither.check_strength(strength)
@@ -53,13 +65,16 @@ class Drawer:
     ) -> Picks:
         if self._strength <= palettes.NO_DITHER:
             return plain.nibbles
+        light = light_of(rgb)
         keys = [
-            (int(palette), tile.tobytes())
-            for palette, tile in zip(plain.palette_ids, plain.nibbles, strict=True)
+            (int(palette), tile.tobytes(), tone.tobytes())
+            for palette, tile, tone in zip(
+                plain.palette_ids, plain.nibbles, _tones(light, rows, columns), strict=True
+            )
         ]
         groups = {key: group for group, key in enumerate(dict.fromkeys(keys))}
         scene = dots.cells(
-            light_of(rgb),
+            light,
             side=palettes.TILE_PX,
             rows=rows,
             columns=columns,

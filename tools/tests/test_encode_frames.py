@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from fmvcore.testing import SEED
 
-from neogeomedia import encode
+from neogeomedia import encode, neocolor
 from tests.encodehelp import (
     HEIGHT,
     SLOT_COUNT,
@@ -18,6 +18,8 @@ from tests.encodehelp import (
 
 STILL = options(keyframe_interval=100)
 DRIFT_TOLERANCE = 0.0005
+NEARLY_BLACK = (3, 3, 3)
+LIT = (6, 6, 6)
 
 
 def two_random_frames() -> tuple[np.ndarray, np.ndarray]:
@@ -173,6 +175,30 @@ class TestDeltas:
 
         # Assert
         assert result.stats.delta_bytes == 6
+
+
+def nearly_black_then_black() -> np.ndarray:
+    clip = flat_clip(4, NEARLY_BLACK)
+    clip[:, :16] = LIT
+    clip[2:, 16:] = 0
+    return clip
+
+
+class TestTonesBetweenTwoColours:
+    def test_a_scene_that_ends_in_black_shows_only_black(self):
+        # Arrange
+        clip = nearly_black_then_black()
+
+        # Act
+        result = encode.encode(
+            clip, options(palette_count=1, keyframe_interval=100, collect_rendered=True)
+        )
+
+        # Assert
+        black = neocolor.rgb_to_color_index(np.zeros((1, 3), dtype=np.uint8))[0]
+        assert neocolor.rgb_to_color_index(np.array([NEARLY_BLACK], np.uint8))[0] == black
+        assert (result.rendered[1, 16:] != black).any()
+        assert (result.rendered[2, 16:] == black).all()
 
 
 class TestValidation:

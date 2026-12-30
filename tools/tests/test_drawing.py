@@ -114,6 +114,23 @@ class TestDrawing:
         assert not np.array_equal(again, first)
         assert np.array_equal(again, plain.nibbles)
 
+    def test_a_darker_scene_never_borrows_the_dots_of_a_lighter_one(self):
+        # Arrange
+        palette_set = two_greys()
+        near, far = film(HALF_GREY - 4), film(HALF_GREY - 18)
+        plain = plain_of(near, *CELL, palette_set)
+        drawer = drawing.Drawer(palette_set, strength=1.0)
+        lighter = drawer.draw(near, *CELL, plain)
+
+        # Act
+        darker = drawer.draw(far, *CELL, plain)
+
+        # Assert
+        assert np.array_equal(plain.nibbles, plain_of(far, *CELL, palette_set).nibbles)
+        assert shown_light(darker, plain, palette_set).mean() < (
+            shown_light(lighter, plain, palette_set).mean()
+        )
+
 
 class TestHowFarApartTwoPicturesLook:
     def test_a_picture_is_no_distance_from_itself(self):

@@ -131,10 +131,8 @@ Whether the encoder ran out of room rather than finishing the film.
 A bake that overran writes no `--bundle`, so no game can ship a film
 that stops tracking its source.
 
-Rate control degrades quality to stay inside the budget, and that is
-the healthy path. When even its ceiling is not enough the dictionary
-fills, every later frame stops interning new tiles, and the picture
-quietly stops tracking the source. That has to be a failure: the
+When the dictionary fills, every later frame stops interning new tiles,
+and the picture quietly stops tracking the source. That has to be a failure: the
 build otherwise succeeds and the cartridge looks finished.
 
 
@@ -575,12 +573,19 @@ so a weaker dither stays nearer the plain tile, and 0 returns the plain tile.
 
 Identical plain tiles must stay identical once drawn, or they stop interning
 as one. Every tile with the same palette and the same plain pixels therefore
-shares one drawing, kept for the epoch. A kept drawing is searched again
-when it looks worse than the plain tile would at its new place.
+shares one drawing, kept for the epoch, as long as the film shows the same
+tone there: the mean of the cell, rounded to `TONE_STEP`, 0.02 of Oklab, is
+part of the key. In a dark scene every tone from black to 3 of 255 rounds to
+the console's black, so without the tone a fade borrowed the dots of a lighter
+moment. On the second of Sintel that fades to black and back, the step of 0.02
+cut the blurred error by 28% and the steps between tiles by 45%, for 0.2% more
+tiles; 0.01 was no better and 0.04 left larger steps. A kept drawing is
+searched again when it looks worse than the plain tile would at its new place.
 
-On the six regression films at `q17`, over the same decoded frames, this and
-the redraw rule in `screen.py` cut the blurred error by 12.6% to 37.3%, 26.2%
-on average, and the per-pixel error by 15.3%, for 4.4% more tiles. The pattern
+On the six regression films at `q17`, against the film in full colour, this and
+the redraw rules in `screen.py` and `encode.py` cut the blurred error by 13.1%
+to 40.7%, 27.6% on average, and the per-pixel error by 31.2%, for 4.4% more
+tiles. The pattern
 dither they replace spent sixteen picks a colour without looking at the
 neighbouring pixels.
 
@@ -606,6 +611,12 @@ the LSPC currently shows. A slot is only touched when its source content
 changed since the previous frame and the change is large enough to see,
 which is what makes a 24 fps source cheap at the 59 Hz refresh: every
 repeated source frame leaves all 280 slots alone and costs two bytes.
+
+A change is read on the film's own pixels, before they are rounded to the
+console's colours. Dots show tones between two colours, so a cell that goes
+from nearly black to black has to be redrawn although both round to black.
+Read on the rounded colours, black frames kept the dots of the fade before
+them, and a scene fading in kept black tiles.
 
 Keyframes rewrite all 280 slots whether or not they changed. That is
 what makes them random-access entry points for the transport controls,
@@ -1328,11 +1339,9 @@ settling deep in the ladder costs about nine bakes instead of thirty.
 
 A rung fails in three ways, and all three mean the same thing. It can
 fill the dictionary, it can pass the tile budget, or it can stay inside
-the budget only because rate control degraded it far enough to get
-there. The third is the one worth naming: the controller trades picture
-quality for room, so a rung rescued at its ceiling is nominally richer
-than the rung below while looking worse. Accepting it would defeat the
-search.
+a `--tile-budget` only because pacing degraded it far enough to get
+there. The search itself never paces, so a rung it accepts keeps one
+threshold through the whole film.
 
 #### `Reading`
 
@@ -1385,9 +1394,14 @@ ten minutes, where the sample rate has to come down to fit.
 
 The relative costs set the shape of the ladder, never its absolute position,
 which calibration supplies per source. They are the geometric mean of the
-six regression films over two-second windows: 1.696 at `q01`, 1.452 at `q06`,
-1.231 at `q11`, 1 at `q17`, 0.428 at `q30` and 0.317 at `q35`, interpolated
+six regression films over two-second windows: 2.475 at `q01`, 2.120 at `q06`,
+1.559 at `q11`, 1 at `q17`, 0.429 at `q30` and 0.326 at `q35`, interpolated
 on a log scale between measured thresholds.
+
+The top rung redraws past 0.00003, where a tile may sit about 0.005 of Oklab
+lightness off the film. At 0.00025 it may sit 0.016 off, and a fade shows
+neighbouring tiles a step apart. On six seconds of Sintel the finer threshold
+spends 30% more tiles and lowers the blurred error by 22%.
 
 The redraw threshold pays for every rung down to `q30`, and holding frames
 pays below it. Keeping every frame and redrawing less often costs less
@@ -1578,7 +1592,15 @@ after correction.
 
 ### [`neogeomedia/ratecontrol.py`](neogeomedia/ratecontrol.py)
 
-Pace tile spending against the cartridge's budget.
+Pace tile spending against a budget the caller set with `--tile-budget`.
+
+The cartridge's own size is not such a budget. It used to be, and the
+controller spoiled films that fit: it holds the recent rate against an
+even share of what is left, so any scene busier than the average looks
+like an overrun. Popeye at `q17` ended with half of the character ROM
+empty, and still a pan at 1:27 ran for a second and a half at more than
+100 times the threshold, where almost nothing is redrawn. A film that
+does not fit a rung now takes the next one.
 
 #### `RateController`
 

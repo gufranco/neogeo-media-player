@@ -135,11 +135,11 @@ feature a console cannot carry says "Not possible" with the hardware reason.
 | One command from a video file to a cartridge | Yes | Yes | Yes, `--target gg` |
 | The picture fills the screen, scaled to cover and cropped | Yes | Yes | Yes, the 160 by 144 panel |
 | Black bars baked into a source are found and cropped | Yes | Yes | Yes |
-| Picture and sound step down from the best until the film fits | Yes. `--quality search` bakes down a 35-rung ladder, and sound takes the highest rate that still fits | Yes. A bake that overruns the cartridge steps the frame rate down through the same search, and sound goes last | Yes, the same search as the Master System |
+| Picture and sound step down from the best until the film fits | Yes. `--quality search` bakes down a 35-rung ladder, and sound takes the highest rate that still fits | Yes. A bake that overruns the cartridge halves the sound's sample rate, then steps the frame rate down through the same search, and leaves sound out last | Yes, the same search as the Master System |
 | The largest standard cartridge, no added hardware | Yes, 128 MiB of character ROM | Yes, 1 MB, the most any Sega mapper revision decodes | Yes, 1 MB, the same mapper |
 | Dithering | Yes, `--dither`, on by default | Yes, `--dither`, on by default | Yes, `--dither`, on by default |
 | Palettes refit as the film changes | Yes, per scene | Yes, per frame, kept while they still fit | Yes, per frame, from 4096 colours |
-| Sound with no added hardware | Yes, ADPCM-B on the YM2610 | Yes, tone synthesis on the PSG | Yes, tone synthesis on the PSG, routed left and right on the headphones from a stereo source |
+| Sound with no added hardware | Yes, ADPCM-B on the YM2610 | Yes, 7.8 kHz samples through the PSG's three tone volumes | Yes, 7.8 kHz samples through the PSG's three tone volumes, in mono |
 | A silent build that gives sound's room to the picture | Yes, `--silent`. Sound has its own ROM, so leaving it out frees no picture room | Yes, `--silent` | Yes, `--silent` |
 | Subtitles from a SubRip file | Yes | Yes, burned into the picture, so they cannot be switched off | Yes, burned into the picture, so they cannot be switched off |
 | Play and pause | Yes | Yes. Pause on the console, Start on a Game Gear | Yes, Start |

@@ -154,6 +154,16 @@ class TestMakefile:
         assert "FMV_AUDIO = no" in text
         assert "SOUND_DRIVER=$(NGSHAREDIR)/nullsound_driver.ihx" in text
 
+    def test_the_bios_does_not_draw_its_logo_from_the_movie_s_tiles(self):
+        # Arrange
+        stock = STOCK_MAKEFILE
+
+        # Act
+        text = integrate.makefile_edits(stock)
+
+        # Assert
+        assert "LDFLAGS += -Wl,--defsym=rom_eye_catcher_mode=2" in text.splitlines()
+
     def test_a_makefile_without_the_build_rules_is_an_error(self):
         # Arrange
         stripped = "include rom.mk\n"

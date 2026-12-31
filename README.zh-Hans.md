@@ -5,7 +5,7 @@
 <strong>在原装 Neo Geo AES 上播放带声音的全屏影片，<br>
 并提供一个能把影片放进你自己游戏里的库。</strong>
 
-[English](README.md) | [日本語](README.ja.md) | 简体中文 | [繁體中文（香港）](README.zh-HK.md)
+[English](README.md) | [日本語](README.ja.md) | 简体中文 | [繁體中文 (香港)](README.zh-HK.md)
 
 [![ci](https://img.shields.io/github/actions/workflow/status/gufranco/neogeo-media-player/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/gufranco/neogeo-media-player/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/gufranco/neogeo-media-player?style=flat-square&label=release)](https://github.com/gufranco/neogeo-media-player/releases/latest)
@@ -55,58 +55,7 @@ Neo Geo 没有视频解码器，没有帧缓冲，也没有缩放器。它只绘
 
 主机上不做任何解码。一个离线烘焙器把视频转换成卡带 ROM 镜像，卡带上的播放器在每次 vblank 时把预先计算好的图块编号写入精灵控制块。
 
-屏幕是一个固定的 20 乘 14 精灵图块网格，共 280 个 16x16 像素的槽位，覆盖 320x224 的光栅。影片需要的每个不同图块都只在字符 ROM 中的全局字典里存储一次。一帧就是一组赋值：槽位 137 现在显示图块 90412。没有解压步骤，因为图块编号本身就是解码后的形式。
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-#### 运行时零解码
-
-播放器只向 SCB1 写入图块编号，别无其他。一帧没有任何变化时只占两个字节。
-
-</td>
-<td width="50%" valign="top">
-
-#### 经过实测的画质阶梯
-
-35 个档位。档位通过实际烘焙源视频来确定，而不是查表估价。
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### 按场景重新拟合调色板
-
-240 个 CRAM 调色板组在每个时段重新拟合，并在一个时段持续的数百帧内做双缓冲，误差降低约 6%，图块只增加 1.5%。
-
-</td>
-<td width="50%" valign="top">
-
-#### 与 geolith 逐位一致
-
-由卡带自身字节重建的帧与模拟器绘制的结果逐像素一致，误差为 0.0000。
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### 逐条指令检查时序
-
-每次构建都会反汇编播放器，只要有任何一对 VRAM 写入的间隔低于文档规定的最小周期数，构建即失败。
-
-</td>
-<td width="50%" valign="top">
-
-#### 可用的播放控制
-
-播放、暂停、2x、5x 和 10x 快进、倒退和跳转，每次跳转时音频都会重新指向对应的 ADPCM 页。
-
-</td>
-</tr>
-</table>
+屏幕是一个固定的 20 乘 14 精灵图块网格，共 280 个 16x16 像素的槽位，覆盖 320x224 的光栅。影片需要的每个不同图块都只在字符 ROM 中的全局字典里存储一次。一帧就是一组赋值：槽位 137 现在显示图块 90412。没有解压步骤，因为图块编号本身就是解码后的形式。一帧没有任何变化时只占两个字节。
 
 ### 现状
 
@@ -266,12 +215,12 @@ uv --project tools run python -m neogeomedia.cartridge ~/Movies/my-film.mkv
 
 这条命令会测量源视频，确定能放进卡带的最高画质档位，进行烘焙，构建 ROM，并在 `build/` 中留下一个 `.neo`。用 `--subtitles ~/Movies/my-film.srt` 添加字幕；也可以不加该参数，与源视频同名、放在其旁边的 `.srt` 会被自动读取。
 
-| 步骤 | 作用 | 大致耗时 |
-|:-----|:-------------|:--------|
-| 校准 | 采样 24 个短窗口，测量内容在图块上的开销 | 不到一分钟 |
-| 选择 | 打印完整的阶梯，并确定能放下的最佳档位 | 即时 |
-| 烘焙 | 量化、拟合调色板、存入每个图块、编码音频 | 十分钟的源视频约需 8 分钟 |
-| 构建 | 编译播放器并打包 ROM 镜像 | 几分钟 |
+| 步骤 | 作用 |
+|:-----|:-------------|
+| 确定档位 | 先烘焙 `q01`，再在开销更低的档位中找出能放下的最佳一档，并记住每个档位的开销。`--quality q17` 会跳过这一步 |
+| 确定降噪强度 | 用每种强度烘焙一段两秒的窗口，保留最好的一个。`--denoise 1` 会跳过这一步 |
+| 烘焙 | 量化、拟合调色板、存入并绘制每个图块、编码声音 |
+| 构建 | 编译播放器并打包 ROM 镜像 |
 
 #### 产出内容
 
@@ -390,16 +339,16 @@ game_redraw();
 | C-ROM 图块 | 从 0 到字典大小 | 128 MiB 中的其余部分，用 `--max-banks` 预先保留 |
 | P-ROM 存储体 | 数据流需要多少就占多少，从 `FMV_FIRST_BANK` 开始 | 其他存储体，以及整个固定的第一个兆字节 |
 | Fix 层 | 没有字幕和菜单时完全不占用。字幕占第 21 到 24 行，菜单占第 25 到 29 行，诊断占第 2 到 10 行 | 其余全部 |
-| Z80 和 M1 ROM | 不占用，除非你要求声音 | 默认归你 |
+| Z80 和 M1 ROM | 影片带声音烘焙时，占用它的声音驱动 | 用 `FMV_AUDIO=no` 构建时全部归你 |
 
 > [!WARNING]
 > 你的代码必须位于固定的第一个兆字节中。库会切换 P-ROM 存储体锁存器来读取数据流，因此从可切换存储体中运行的代码会在执行中途从自己脚下消失。
 
 **它恢复的机器状态，就是你声明的状态。** LSPC 模式寄存器、fix 来源和调色板组锁存器以及存储体锁存器都是只写的：从 `0x3A0000` 往上读取会返回总线上的最后一个字，读取 `0x3C0006` 返回的是光栅行计数器，而不是模式。这些都无法通过读取来保存。`fmv_defaults()` 填入普通卡带使用的值，而使用自动动画或主板 fix ROM 的调用者只需声明一次。
 
-**声音需要主动启用。** 视频路径不需要声音驱动，因此已经占用 M1 ROM 的游戏可以继续保留它。影片的音轨是由三条 Z80 命令驱动的 ADPCM-B，参考驱动以源代码形式提供，可供阅读或合并。
+**声音随影片提供，也可以去掉。** 带声音烘焙的影片会连同库自带的 Z80 驱动一起构建，该驱动占用 M1 ROM。用 `FMV_AUDIO=no` 构建时，不再有任何内容引用 Z80，因此你自己的驱动可以继续保留这块 ROM。音轨是由三条 Z80 命令驱动的 ADPCM-B，驱动以源代码形式提供，可供阅读或合并。
 
-[`examples/cutscene/`](examples/cutscene) 是一个播放过场动画后继续运行的游戏，它在固定提交的原版 ngdevkit 项目中，由输出的文件夹构建而成，流程是标题、影片、跳过、结果和重播。它的标题画面在影片返回后绘制，只写入 fix 图块，别无其他，所以任何留在错误位置的寄存器都会显现出来。`make example` 在工具链镜像中从 `build/bundle` 构建它，`FMV_AUDIO=yes` 会加入影片自己的声音驱动，`FMV_MENU=yes` 会加入菜单。[`verify.sh`](examples/cutscene/verify.sh) 用工具链镜像中的开源 BIOS 在无画面的情况下跑完整个流程，因此不需要你提供 BIOS，CI 也会运行它。
+[`examples/cutscene/`](examples/cutscene) 是一个播放过场动画后继续运行的游戏，它在固定提交的原版 ngdevkit 项目中，由输出的文件夹构建而成，流程是标题、影片、跳过、结果和重播。它的标题画面在影片返回后绘制，只写入 fix 图块，别无其他，所以任何留在错误位置的寄存器都会显现出来。`make example` 在工具链镜像中从 `build/bundle` 构建它，影片有声音时也会带上它自己的声音。`FMV_AUDIO=no` 会去掉声音驱动，`FMV_MENU=yes` 会加入菜单。[`verify.sh`](examples/cutscene/verify.sh) 用工具链镜像中的开源 BIOS 在无画面的情况下跑完整个流程，因此不需要你提供 BIOS，CI 也会运行它。
 
 ## 画质
 
@@ -413,7 +362,7 @@ game_redraw();
 
 它确定的每个档位都会写入 [`neogeomedia-tiers.json`](neogeomedia-tiers.json)，这个文件应当提交：其内容是影片和阶梯的属性，而不是某台工作站的属性，因此提交它可以让构建同一卡带的任何人跳过同样的烘焙。
 
-要在投入长时间运行之前查看阶梯，`neogeomedia.plan` 会在约两分钟内打印每个档位及其确切的超出量，且不进行任何烘焙：
+要在投入长时间运行之前查看阶梯，`neogeomedia.plan` 会打印每个档位及其确切的超出量，且不进行任何烘焙：
 
 ```bash
 uv --project tools run python -m neogeomedia.plan --source film.mkv
@@ -506,7 +455,7 @@ MAME 在全部 224 行中把第 0 列返回为黑色。排除该列后，剩余�
 
 一次干净的运行并不是一次周期测量，所以写入间隔的最小值仍然来自文档，并由构建门禁强制执行，而不是通过观察确认的。[`docs/hardware.md`](docs/hardware.md) 记录了从两个解码器中读出的位布局，以及时序门禁在每次构建中检查的内容。
 
-[过场动画示例](examples/cutscene)也在主板上运行过，并在影片结束后正常回到了它自己的标题画面。这个画面只写入 fix 图块，别无其他，所以 fix 来源、调色板组和 LSPC 模式都必须处于调用者留下的状态，画面才会出现。没有任何模拟器能确认这一点，因为这些寄存器在真机上也无法回读。
+[过场动画示例](examples/cutscene)曾在主板上播放影片，并回到了它自己的标题画面。现在这个从标题画面开始并等待 Start 的版本，还没有在主板上运行过。影片结束后，这个画面只写入 fix 图块，所以 fix 来源、调色板组和 LSPC 模式都必须符合调用者的预期，画面才会出现。CI 在 MAME 中播放整个流程，调色板组不对时屏幕会一直是黑的。这些寄存器在真机上无法回读，所以仍以主板上的运行为准。
 
 ## 仓库结构
 
@@ -564,7 +513,7 @@ uv --project tools run python tools/scripts/fetch_clips.py
 
 回归集烘焙六段刻意选择的不同类型片段。它们不在仓库中，我们也无权再分发，因此清单保存它们的身份信息，由上面的脚本获取并校验。没有它们时，只有已提交的合成片段会运行，门禁也弱得多。所有署名和许可证都在 [`tools/clips.manifest.json`](tools/clips.manifest.json) 中。
 
-覆盖率在 [CI](.github/workflows/ci.yml) 中以每个文件 100% 为门槛，CI 还会端到端构建一个卡带，并将过场动画示例构建两次，一次仅有视频，一次带有影片自身的声音驱动。
+覆盖率在 [CI](.github/workflows/ci.yml) 中以每个文件 100% 为门槛，CI 还会端到端构建一个卡带，并将过场动画示例构建两次，一次带有影片自身的声音，一次无声但带菜单。
 
 ### 文档
 
@@ -588,7 +537,7 @@ uv --project tools run python tools/scripts/fetch_clips.py
 | 版本管理 | [python-semantic-release](https://python-semantic-release.readthedocs.io/)，由提交标题驱动 |
 | Lint 和格式化 | [ruff](https://docs.astral.sh/ruff/)，在 [`tools/pyproject.toml`](tools/pyproject.toml) 中配置 |
 | 类型 | [mypy](https://mypy-lang.org/)，严格模式 |
-| 依赖更新 | [Dependabot](.github/dependabot.yml)，每周一次 |
+| 依赖更新 | [Dependabot](.github/dependabot.yml)，每周一次；Python 版本和 CI 运行器镜像由 [Renovate](renovate.json) 更新 |
 
 ### 稳定性
 
@@ -646,7 +595,7 @@ C 库接口是 [`fmv.h`](src/fmv/fmv.h)：
 <summary><strong>一次烘焙需要多久？</strong></summary>
 <br>
 
-十分钟的源视频约需八分钟，随时长线性增长。校准约需两分钟，这就是为什么在投入任何烘焙之前，会先打印出带有每个档位确切超出量的阶梯。
+取决于影片的长度，以及搜索需要烘焙多少个档位；落在很深档位的影片大约需要九个。指定档位时，例如 `--quality q17`，影片只烘焙一次。每个档位的开销都记录在 [`neogeomedia-tiers.json`](neogeomedia-tiers.json) 中，因此再次烘焙同一影片的同一段时会跳过搜索。
 
 </details>
 

@@ -5,7 +5,7 @@
 <strong>在原裝 Neo Geo AES 上播放有聲音的全螢幕影片，<br>
 並提供一個程式庫，把影片放進你自己的遊戲。</strong>
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | 繁體中文（香港）
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | 繁體中文 (香港)
 
 [![ci](https://img.shields.io/github/actions/workflow/status/gufranco/neogeo-media-player/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/gufranco/neogeo-media-player/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/gufranco/neogeo-media-player?style=flat-square&label=release)](https://github.com/gufranco/neogeo-media-player/releases/latest)
@@ -55,58 +55,7 @@ Neo Geo 沒有影片解碼器、沒有影格緩衝區，也沒有縮放器。它
 
 主機上不作任何解碼。離線烘焙器把影片轉成卡帶 ROM 映像，卡帶上的播放器則在每次 vblank 把預先計算好的 tile 編號寫入 sprite 控制區塊。
 
-螢幕是固定的 20 x 14 sprite tile 網格，共 280 個 16x16 像素的槽位，覆蓋 320x224 的光柵。影片需要的每個不同 tile，都只會在字元 ROM 的一個全域字典中收錄一次。一格畫面就是一串指派：槽位 137 現在顯示 tile 90412。沒有解壓步驟，因為 tile 編號本身就是解碼後的形式。
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-#### 執行時零解碼
-
-播放器只把 tile 編號寫入 SCB1，別無其他。一格沒有任何變化的畫面只需兩個位元組。
-
-</td>
-<td width="50%" valign="top">
-
-#### 經實測的質素階梯
-
-35 級。級別由實際烘焙來源決定，而不是對照表格估價。
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### 按場景重新擬合調色盤
-
-240 個 CRAM bank 每個 epoch 重新擬合，並在一個 epoch 持續的數百格之間雙緩衝，以多 1.5% 的 tile 換取約少 6% 的誤差。
-
-</td>
-<td width="50%" valign="top">
-
-#### 與 geolith 逐位元一致
-
-由卡帶自身位元組重建的畫面，與模擬器繪製的逐像素相符，誤差為 0.0000。
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### 逐條指令檢查時序
-
-每次建置都會反組譯播放器，只要任何一對 VRAM 寫入的間隔低於文件記載的最少週期數，建置即告失敗。
-
-</td>
-<td width="50%" valign="top">
-
-#### 可用的播放控制
-
-播放、暫停、2x、5x 和 10x 快進、倒帶及跳轉，每次跳躍都會把音訊重新指向對應的 ADPCM 頁。
-
-</td>
-</tr>
-</table>
+螢幕是固定的 20 x 14 sprite tile 網格，共 280 個 16x16 像素的槽位，覆蓋 320x224 的光柵。影片需要的每個不同 tile，都只會在字元 ROM 的一個全域字典中收錄一次。一格畫面就是一串指派：槽位 137 現在顯示 tile 90412。沒有解壓步驟，因為 tile 編號本身就是解碼後的形式。一格沒有任何變化的畫面只需兩個位元組。
 
 ### 現況
 
@@ -266,12 +215,12 @@ uv --project tools run python -m neogeomedia.cartridge ~/Movies/my-film.mkv
 
 這會測量來源，找出能放進卡帶的最高質素級別，進行烘焙，建置 ROM，並在 `build/` 留下一個 `.neo`。用 `--subtitles ~/Movies/my-film.srt` 加入字幕；或者不加這個旗標，放在來源旁邊、名稱相同的 `.srt` 會自動被採用。
 
-| 步驟 | 作用 | 大約時間 |
-|:-----|:-------------|:--------|
-| 校準 | 取樣 24 個短時段，測量內容在 tile 上的成本 | 少於一分鐘 |
-| 選擇 | 印出完整階梯，找出放得進的最佳級別 | 即時 |
-| 烘焙 | 量化、擬合調色盤、收錄每個 tile、編碼音訊 | 十分鐘的來源約 8 分鐘 |
-| 建置 | 編譯播放器並打包 ROM 映像 | 數分鐘 |
+| 步驟 | 作用 |
+|:-----|:-------------|
+| 決定級別 | 先烘焙 `q01`，再在成本較低的級別中找出放得進的最佳一級，並記住每一級的成本。`--quality q17` 會略過這一步 |
+| 決定降噪強度 | 以每種強度烘焙一段兩秒的時段，保留最好的一個。`--denoise 1` 會略過這一步 |
+| 烘焙 | 量化、擬合調色盤、收錄並繪製每個 tile、編碼聲音 |
+| 建置 | 編譯播放器並打包 ROM 映像 |
 
 #### 產出內容
 
@@ -390,16 +339,16 @@ game_redraw();
 | C-ROM tile | 0 至字典大小 | 128 MiB 的其餘部分，以 `--max-banks` 預先保留 |
 | P-ROM bank | 串流需要多少就用多少，從 `FMV_FIRST_BANK` 起 | 其他 bank，以及整個固定的 1 MB |
 | Fix 層 | 沒有字幕和選單時完全不佔用。字幕佔第 21 至 24 行，選單佔第 25 至 29 行，診斷佔第 2 至 10 行 | 其餘全部 |
-| Z80 和 M1 ROM | 不佔用，除非你要求聲音 | 預設歸你 |
+| Z80 和 M1 ROM | 影片連聲音烘焙時，佔用它的聲音驅動程式 | 以 `FMV_AUDIO=no` 建置時全部歸你 |
 
 > [!WARNING]
 > 你的程式碼必須放在固定的第一個 1 MB 內。程式庫會切換 P-ROM bank 鎖存器以讀取串流，所以從可切換 bank 執行的程式碼會在自己腳下消失。
 
 **它還原的機器狀態，就是你聲明的狀態。** LSPC 模式暫存器、fix 來源與調色盤 bank 鎖存器，以及 bank 鎖存器都是唯寫的：讀取 `0x3A0000` 以上的位址會傳回匯流排上最後一個字，讀取 `0x3C0006` 會傳回光柵行計數器而不是模式。沒有任何方法能透過讀取來保存這些值。`fmv_defaults()` 會填入一般卡帶使用的值，而使用自動動畫或主機板 fix ROM 的呼叫者只需聲明一次。
 
-**聲音須主動啟用。** 影片路徑不需要音效驅動程式，所以已經擁有 M1 ROM 的遊戲可以保留它。影片的音軌是由三個 Z80 指令驅動的 ADPCM-B，參考驅動程式以原始碼形式提供，可供閱讀或合併。
+**聲音隨影片提供，也可以不要。** 連聲音烘焙的影片會與程式庫自己的 Z80 驅動程式一同建置，該驅動程式佔用 M1 ROM。以 `FMV_AUDIO=no` 建置時，再沒有任何內容引用 Z80，所以你自己的驅動程式可以保留該 ROM。音軌是由三個 Z80 指令驅動的 ADPCM-B，驅動程式以原始碼形式提供，可供閱讀或合併。
 
-[`examples/cutscene/`](examples/cutscene) 是一個播放過場動畫後繼續運行的遊戲，在固定 commit 的原裝 ngdevkit 專案中由輸出的資料夾建置，流程是標題、影片、略過、結果和重播。它的標題畫面在影片返回後才繪製，只寫入 fix tile，所以任何留在錯誤位置的暫存器都會顯現出來。`make example` 在工具鏈映像內從 `build/bundle` 建置它，`FMV_AUDIO=yes` 會加入影片自己的聲音驅動程式，`FMV_MENU=yes` 會加入選單。[`verify.sh`](examples/cutscene/verify.sh) 用工具鏈映像內的開源 BIOS 在沒有畫面的情況下跑完整個流程，所以不需要你提供 BIOS，CI 亦會運行它。
+[`examples/cutscene/`](examples/cutscene) 是一個播放過場動畫後繼續運行的遊戲，在固定 commit 的原裝 ngdevkit 專案中由輸出的資料夾建置，流程是標題、影片、略過、結果和重播。它的標題畫面在影片返回後才繪製，只寫入 fix tile，所以任何留在錯誤位置的暫存器都會顯現出來。`make example` 在工具鏈映像內從 `build/bundle` 建置它，影片有聲音時亦會附上它自己的聲音。`FMV_AUDIO=no` 會去掉聲音驅動程式，`FMV_MENU=yes` 會加入選單。[`verify.sh`](examples/cutscene/verify.sh) 用工具鏈映像內的開源 BIOS 在沒有畫面的情況下跑完整個流程，所以不需要你提供 BIOS，CI 亦會運行它。
 
 ## 質素
 
@@ -413,7 +362,7 @@ Tile 成本取決於內容，而不是播放時間。密集的動畫成本可以
 
 每個找出的級別都會寫入 [`neogeomedia-tiers.json`](neogeomedia-tiers.json)，這個檔案是用來提交的：它記錄的是影片與階梯的屬性，而不是某一台工作站的屬性，所以提交後，任何建置同一卡帶的人都可以略過相同的烘焙。
 
-要在投入長時間運行前查看階梯，`neogeomedia.plan` 會在約兩分鐘內印出每一級及其確切超出量，且不作任何烘焙：
+要在投入長時間運行前查看階梯，`neogeomedia.plan` 會印出每一級及其確切超出量，且不作任何烘焙：
 
 ```bash
 uv --project tools run python -m neogeomedia.plan --source film.mkv
@@ -506,7 +455,7 @@ MAME 在全部 224 行中把第 0 欄傳回為黑色。排除這一欄後，剩�
 
 一次成功的運行並不是週期測量，所以寫入間隔的最小值仍以文件為依據，並由建置檢查強制執行，而不是靠觀察確認。[`docs/hardware.md`](docs/hardware.md) 載有從兩個解碼器讀出的位元配置，以及時序檢查在每次建置時檢查的內容。
 
-[過場動畫範例](examples/cutscene)也已在主機板上運行，並在影片結束後正常返回自己的標題畫面。該畫面只寫入 fix tile，所以 fix 來源、調色盤 bank 和 LSPC 模式都必須在呼叫者留下的位置，畫面才會出現。沒有模擬器能證實這一點，因為這些暫存器在機器上同樣無法讀回。
+[過場動畫範例](examples/cutscene)曾在主機板上播放影片，並返回自己的標題畫面。現時這個由標題畫面開始並等待 Start 的版本，尚未在主機板上運行過。影片結束後，該畫面只寫入 fix tile，所以 fix 來源、調色盤 bank 和 LSPC 模式都必須符合呼叫者的預期，畫面才會出現。CI 在 MAME 播放整個流程，調色盤 bank 不對時螢幕會一直是黑的。這些暫存器在機器上無法讀回，所以仍以主機板上的運行為準。
 
 ## 儲存庫結構
 
@@ -564,7 +513,7 @@ uv --project tools run python tools/scripts/fetch_clips.py
 
 回歸測試集刻意烘焙六段不同類型的片段。它們不在儲存庫內，我們亦無權再分發，所以清單只記錄其身分，由上述腳本下載並驗證。沒有它們時，只有已提交的合成片段會運行，閘門亦弱得多。所有鳴謝及授權均列於 [`tools/clips.manifest.json`](tools/clips.manifest.json)。
 
-覆蓋率在 [CI](.github/workflows/ci.yml) 中以每個檔案 100% 為門檻，CI 也會端對端建置一個卡帶，並建置過場動畫範例兩次，一次只有影片，一次附帶影片自己的音效驅動程式。
+覆蓋率在 [CI](.github/workflows/ci.yml) 中以每個檔案 100% 為門檻，CI 也會端對端建置一個卡帶，並建置過場動畫範例兩次，一次附帶影片自己的聲音，一次無聲但附有選單。
 
 ### 文件
 
@@ -588,7 +537,7 @@ uv --project tools run python tools/scripts/fetch_clips.py
 | 版本管理 | [python-semantic-release](https://python-semantic-release.readthedocs.io/)，由 commit 標題驅動 |
 | Lint 和格式 | [ruff](https://docs.astral.sh/ruff/)，在 [`tools/pyproject.toml`](tools/pyproject.toml) 中設定 |
 | 型別 | [mypy](https://mypy-lang.org/)，嚴格模式 |
-| 依賴更新 | [Dependabot](.github/dependabot.yml)，每週 |
+| 依賴更新 | [Dependabot](.github/dependabot.yml)，每週；Python 版本和 CI 執行器映像由 [Renovate](renovate.json) 更新 |
 
 ### 穩定性
 
@@ -646,7 +595,7 @@ C 程式庫介面是 [`fmv.h`](src/fmv/fmv.h)：
 <summary><strong>烘焙需要多久？</strong></summary>
 <br>
 
-十分鐘的來源約需八分鐘，隨播放時間增減。校準約需兩分鐘，所以在投入任何烘焙之前，階梯會連同每一級的確切超出量一併印出。
+視乎影片的長度，以及搜尋需要烘焙多少級；落在深處的影片約需九級。指定級別時，例如 `--quality q17`，影片只烘焙一次。每一級的成本都記錄在 [`neogeomedia-tiers.json`](neogeomedia-tiers.json)，所以再次烘焙同一影片的同一時段時會略過搜尋。
 
 </details>
 

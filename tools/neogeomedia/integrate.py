@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Final
 
 BUILD_INCLUDE: Final = "include build.mk"
+NO_BIOS_LOGO: Final = "LDFLAGS += -Wl,--defsym=rom_eye_catcher_mode=2"
 STOCK_CROM_SIZE: Final = "CROMSIZE=2097152"
 STOCK_PROM2: Final = "# PROM2=$(ROM)/$(GAMEROM)-p2.p2"
 
@@ -47,6 +48,7 @@ FMV_AUDIO = {"yes" if audio else "no"}
 PROM2SIZE = $(FMV_PROM2_BYTES)
 CFLAGS += $(FMV_CFLAGS)
 LDFLAGS += $(FMV_LDFLAGS)
+{NO_BIOS_LOGO}
 include fmv/fmv.mk
 
 {BUILD_INCLUDE}"""

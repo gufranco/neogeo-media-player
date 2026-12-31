@@ -6,7 +6,7 @@ DOCKER       := docker run --rm --platform linux/amd64 --user $(DOCKER_USER) \
 DOCKER_RUN   := $(DOCKER) $(DOCKER_IMAGE)
 BUILD        := build
 EXAMPLE      := $(BUILD)/example
-FMV_AUDIO    := no
+FMV_AUDIO    :=
 FMV_MENU     := no
 UNITS        := main fmv fmv_audio fmv_menu fmv_play fmv_subtitles fmv_watch guard timeline
 OBJECTS      := $(UNITS:%=$(BUILD)/%.o)

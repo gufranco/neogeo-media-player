@@ -5,7 +5,7 @@
 <strong>A full-screen film with sound on a stock Neo Geo AES,<br>
 and a library that puts one inside your own game.</strong>
 
-English | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | [繁體中文（香港）](README.zh-HK.md)
+English | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md) | [繁體中文 (香港)](README.zh-HK.md)
 
 [![ci](https://img.shields.io/github/actions/workflow/status/gufranco/neogeo-media-player/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/gufranco/neogeo-media-player/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/gufranco/neogeo-media-player?style=flat-square&label=release)](https://github.com/gufranco/neogeo-media-player/releases/latest)
@@ -55,58 +55,7 @@ There are also no residuals. A codec normally fixes a bad prediction by adding a
 
 Nothing decodes on the console. An offline baker turns the video into cartridge ROM images, and the on-cart player pushes pre-computed tile numbers into sprite control blocks once per vblank.
 
-The screen is a fixed grid of 20 by 14 sprite tiles, 280 slots of 16x16 pixels covering the 320x224 raster. Every distinct tile the movie needs is interned once into a global dictionary in character ROM. A frame is a list of assignments: slot 137 now shows tile 90412. There is no decompression step, because a tile number is the decoded form.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-#### Zero runtime decoding
-
-The player writes tile numbers into SCB1 and nothing else. A frame that changes nothing costs two bytes.
-
-</td>
-<td width="50%" valign="top">
-
-#### A measured quality ladder
-
-35 rungs. The rung is settled by baking the source rather than by pricing it against a table.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### Palettes refit per scene
-
-240 CRAM banks refit per epoch and double-buffered across the hundreds of frames an epoch lasts, for about 6% less error at 1.5% more tiles.
-
-</td>
-<td width="50%" valign="top">
-
-#### Bit-exact against geolith
-
-A frame reconstructed from the cartridge's own bytes matches what the emulator drew, pixel for pixel, at 0.0000 error.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### Timing checked per instruction
-
-Every build disassembles the player and fails on any VRAM write pair under the documented cycle minimum.
-
-</td>
-<td width="50%" valign="top">
-
-#### A working transport
-
-Play, pause, fast forward at 2x, 5x and 10x, rewind and seek, with audio re-pointed to the matching ADPCM page on every jump.
-
-</td>
-</tr>
-</table>
+The screen is a fixed grid of 20 by 14 sprite tiles, 280 slots of 16x16 pixels covering the 320x224 raster. Every distinct tile the movie needs is interned once into a global dictionary in character ROM. A frame is a list of assignments: slot 137 now shows tile 90412. There is no decompression step, because a tile number is the decoded form, and a frame that changes nothing costs two bytes.
 
 ### Where it stands
 
@@ -271,12 +220,12 @@ uv --project tools run python -m neogeomedia.cartridge ~/Movies/my-film.mkv
 
 That measures the source, settles the highest quality rung that fits a cartridge, bakes it, builds the ROM, and leaves a `.neo` in `build/`. Add subtitles with `--subtitles ~/Movies/my-film.srt`, or leave the flag off and a `.srt` sitting beside the source under the same name is picked up on its own.
 
-| Step | What it does | Roughly |
-|:-----|:-------------|:--------|
-| Calibrate | Samples 24 short windows and measures what the content costs in tiles | Under a minute |
-| Choose | Prints the full ladder and settles the best rung that fits | Instant |
-| Bake | Quantizes, fits palettes, interns every tile, encodes audio | About 8 minutes for a ten minute source |
-| Build | Compiles the player and packs the ROM images | A couple of minutes |
+| Step | What it does |
+|:-----|:-------------|
+| Settle the rung | Bakes `q01`, then searches the cheaper rungs for the best one that fits, and remembers what each one cost. `--quality q17` skips this |
+| Settle the denoise | Bakes a two-second window at each strength and keeps the best. `--denoise 1` skips this |
+| Bake | Quantizes, fits palettes, interns and draws every tile, encodes the sound |
+| Build | Compiles the player and packs the ROM images |
 
 #### What you get
 
@@ -395,16 +344,16 @@ game_redraw();
 | C-ROM tiles | 0 up to the dictionary size | The rest of the 128 MiB, reserved up front with `--max-banks` |
 | P-ROM banks | As many as the stream needs, from `FMV_FIRST_BANK` | The other banks, and the whole fixed megabyte |
 | Fix layer | Nothing without subtitles or the menu. Subtitles take rows 21 to 24, the menu rows 25 to 29, and the diagnostics rows 2 to 10 | Everything else |
-| Z80 and the M1 ROM | Nothing, unless you ask for sound | Yours by default |
+| Z80 and the M1 ROM | The film's sound driver, when it was baked with sound | All of it when you build with `FMV_AUDIO=no` |
 
 > [!WARNING]
 > Your code must live in the fixed first megabyte. The library switches the P-ROM bank latch to read the stream, so code running from a switchable bank would disappear underneath itself.
 
 **The machine state it restores is the state you declare.** The LSPC mode register, the fix-source and palette-bank latches and the bank latch are all write-only: reading `0x3A0000` upward returns the last word on the bus, and reading `0x3C0006` returns the raster line counter rather than the mode. Nothing can save those by reading them. `fmv_defaults()` fills in what a plain cartridge uses, and a caller that runs auto-animation or the board fix ROM says so once.
 
-**Sound is opt-in.** The video path needs no sound driver, so a game that already owns the M1 ROM keeps it. The movie's soundtrack is ADPCM-B driven by three Z80 commands, and the reference driver ships as source to read or merge.
+**Sound comes with the film, and you can leave it out.** A film baked with sound builds with the library's own Z80 driver, which takes the M1 ROM. Build with `FMV_AUDIO=no` and nothing refers to the Z80, so your own driver keeps that ROM. The soundtrack is ADPCM-B driven by three Z80 commands, and the driver ships as source to read or merge.
 
-[`examples/cutscene/`](examples/cutscene) is a game that plays a cutscene and carries on, built from an emitted folder in a stock ngdevkit project at a pinned commit: a title, the film, a skip, the result, and a replay. Its title screen is drawn after the movie returns, writing fix tiles and nothing else, so a register left in the wrong place would show. `make example` builds it from `build/bundle` in the toolchain image, `FMV_AUDIO=yes` adds the movie's own sound driver, and `FMV_MENU=yes` the menu. [`verify.sh`](examples/cutscene/verify.sh) plays the whole story headless on the open source BIOS in the toolchain image, so it needs no BIOS of yours, and CI runs it.
+[`examples/cutscene/`](examples/cutscene) is a game that plays a cutscene and carries on, built from an emitted folder in a stock ngdevkit project at a pinned commit: a title, the film, a skip, the result, and a replay. Its title screen is drawn after the movie returns, writing fix tiles and nothing else, so a register left in the wrong place would show. `make example` builds it from `build/bundle` in the toolchain image, with the film's own sound when it has any. `FMV_AUDIO=no` leaves the sound driver out, and `FMV_MENU=yes` adds the menu. [`verify.sh`](examples/cutscene/verify.sh) plays the whole story headless on the open source BIOS in the toolchain image, so it needs no BIOS of yours, and CI runs it.
 
 ## Quality
 
@@ -418,7 +367,7 @@ A rung has to fit on its own terms. The bake never coarsens a busy scene to make
 
 Every rung it settles is written to [`neogeomedia-tiers.json`](neogeomedia-tiers.json), which is meant to be committed: what it holds is a property of the film and the ladder rather than of one workstation, so checking it in lets anyone building the same cartridge skip the same bakes.
 
-To see the ladder before committing to a long run, `neogeomedia.plan` prints every rung with its exact overshoot in about two minutes and bakes nothing:
+To see the ladder before committing to a long run, `neogeomedia.plan` prints every rung with its exact overshoot and bakes nothing:
 
 ```bash
 uv --project tools run python -m neogeomedia.plan --source film.mkv
@@ -511,7 +460,7 @@ The cartridge has run on a real AES and on a real MVS from a NeoSD flash cart. B
 
 A clean run is not a cycle measurement, so the write-spacing minimums stay sourced from documentation and enforced by the build gate rather than confirmed by observation. [`docs/hardware.md`](docs/hardware.md) carries the bit layouts read out of both decoders and what the timing gate checks on every build.
 
-The [cutscene example](examples/cutscene) has run on a board too and came back to its own title screen normally after the movie. That screen writes fix tiles and nothing else, so the fix source, the palette bank and the LSPC mode all have to be where the caller left them for it to appear. No emulator can settle that, because those registers cannot be read back on the machine either.
+The [cutscene example](examples/cutscene) played its film on a board and came back to its own title screen. The game as it stands, which opens on the title and waits for Start, has not run on one yet. After the film that screen writes fix tiles and nothing else, so the fix source, the palette bank and the LSPC mode all have to be where the caller expects them for it to appear. CI plays the whole story in MAME, where a wrong palette bank leaves the screen black. Those registers cannot be read back on the machine, so the board run is still the one that counts.
 
 ## Repository layout
 
@@ -573,7 +522,7 @@ their identity and the script above fetches and verifies them. Without them
 only the committed synthetic clip runs, and the gate is much weaker. Every
 credit and licence is in [`tools/clips.manifest.json`](tools/clips.manifest.json).
 
-Coverage is gated at 100% of every file in [CI](.github/workflows/ci.yml), which also builds a cartridge end to end and builds the example twice, once video-only and once with the movie's own sound driver.
+Coverage is gated at 100% of every file in [CI](.github/workflows/ci.yml), which also builds a cartridge end to end and builds the example twice, once with the film's own sound and once silent with the menu.
 
 ### Documentation
 
@@ -597,7 +546,7 @@ Coverage is gated at 100% of every file in [CI](.github/workflows/ci.yml), which
 | Versioning | [python-semantic-release](https://python-semantic-release.readthedocs.io/), driven by commit subjects |
 | Lint and format | [ruff](https://docs.astral.sh/ruff/), configured in [`tools/pyproject.toml`](tools/pyproject.toml) |
 | Types | [mypy](https://mypy-lang.org/) in strict mode |
-| Dependency updates | [Dependabot](.github/dependabot.yml), weekly |
+| Dependency updates | [Dependabot](.github/dependabot.yml), weekly, and [Renovate](renovate.json) for the Python version and the CI runner image |
 
 ### Stability
 
@@ -655,7 +604,7 @@ There is nothing to run it on. The console has no video decoder and no framebuff
 <summary><strong>How long does a bake take?</strong></summary>
 <br>
 
-About eight minutes for a ten minute source, scaling with runtime. Calibration runs in about two minutes, which is why the ladder is printed with every rung's exact overshoot before anything commits to a bake.
+It depends on the film's length and on how many rungs the search has to bake, about nine for a film that settles deep. A named rung such as `--quality q17` bakes the film once. The cost of each rung is remembered in [`neogeomedia-tiers.json`](neogeomedia-tiers.json), so baking the same window of the same film again skips the search.
 
 </details>
 

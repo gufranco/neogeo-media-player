@@ -91,6 +91,7 @@ static void upload_own_palettes(void)
     const u16 *source = (const u16 *)movie_fix_palette;
     volatile u16 *target = MMAP_PALBANK1 + FIX_PALETTE * PALETTE_WORDS;
 
+    *REG_PALBANK0 = 0;
     for (u16 word = 0; word < PALETTE_WORDS; word++) {
         target[word] = source[word];
     }

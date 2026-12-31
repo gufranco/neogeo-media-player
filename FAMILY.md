@@ -97,8 +97,15 @@ the requirement.
   menu never lies over them.
 - **A film inside a game takes one call.** Every player's bundle has the same
   `fmv_play` with the same defaults, the same calls under it, and the sound and
-  the menu as build switches. An example game built from a bundle is played by
-  a test, not only compiled.
+  the menu as build switches.
+- **The example games are one story.** Owner's instruction, 2026-12-31: every
+  player carries one example game, `examples/cutscene`, and the examples and
+  the demos are brought up to date with every change they show. The game is
+  built from a bundle with the bundle's own switches, and a test plays it
+  rather than only compiling it. The steps and the words are the same on every
+  console: the game's own title, `PRESS ... TO PLAY`, the film, the title
+  again with `CUTSCENE FINISHED`, `CUTSCENE SKIPPED` or `CUTSCENE DAMAGED`,
+  and `PRESS ... TO REPLAY`. Only the button's name differs.
 - **The picture fills the screen.** A source of any shape is scaled until it
   covers the console's raster and then cropped, so a wide film loses its sides.
   The crop follows the shape a television shows, pixel shape included: a
@@ -254,7 +261,7 @@ That choice has a price, paid deliberately:
 
 | File | Holds |
 |:--|:--|
-| [`README.md`](README.md) | The document for a person: what it is, how to build and run it, and why it can be trusted. Every player's README has the same sections in the same order, opens with an animated GIF of at least five seconds of the shared demo film playing from that player's cartridge in an emulator, and has translations |
+| [`README.md`](README.md) | The document for a person: what it is, how to build and run it, and why it can be trusted. Every player's README has the same sections in the same order and opens with an animated GIF of at least five seconds of the shared demo film playing from that player's cartridge in an emulator. Every member's README, the core's included, has the translations below |
 | `README.ja.md`, `README.zh-Hans.md`, `README.zh-HK.md` | Japanese, Simplified Chinese and Hong Kong Traditional Chinese translations of the README, each translated from the English file, keeping its headings, code blocks and links, with a language switcher under the tagline of every version, above the badges |
 | `AGENTS.md` | The engineering contract: the hardware's binding numbers with their sources, the gates, the things that bite, what is not done |
 | `FAMILY.md` | This file, identical in every member |

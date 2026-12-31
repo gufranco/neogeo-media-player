@@ -14,7 +14,7 @@ and its `rom.mk`, which is what those files are for.
 
 ## What it does
 
-1. Uploads its own palette and draws its title screen.
+1. Selects palette bank 0, uploads its own palette and draws its title screen.
 2. Waits for Start, then plays the cutscene with `fmv_play`, skippable on
    any button or Start.
 3. Draws its title screen again, reporting whether the cutscene finished,
@@ -39,9 +39,9 @@ make example
 
 `make example` runs [`build.sh`](build.sh) in the pinned toolchain image as
 the calling user, and the cartridge lands in `build/example/cutscene/build/rom/`.
-`make example FMV_AUDIO=yes` builds it with the movie's own sound driver, and
-`make example FMV_MENU=yes` gives the viewer the cartridge's menu and
-transport while the cutscene plays.
+A movie baked with sound brings its own sound driver, and `make example
+FMV_AUDIO=no` leaves that driver out. `make example FMV_MENU=yes` gives the
+viewer the cartridge's menu and transport while the cutscene plays.
 
 ## Checking it
 
@@ -66,9 +66,15 @@ with the menu A pauses the movie rather than skipping it.
 
 ## What it does not cover
 
-The example is video-only, which is the default path for a game that
-already owns its sound driver. The soundtrack is exercised by the movie
-cartridge this repository builds, not here.
+The game sends the sound commands and carries the movie's driver, but the
+soundtrack itself is not in the set the check plays. ngdevkit packs every
+voice ROM for the wrong half of the sound chip, so a game you want to hear is
+packed with the bundle's own script:
+
+```bash
+bash build/bundle/package/package.sh \
+    build/example/cutscene/build/rom ngdevkit cutscene
+```
 
 MAME is not a Neo Geo. What the check proves is that the library gives the
 screen back, not that a board accepts every write.

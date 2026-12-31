@@ -72,7 +72,15 @@ this movie leaves **{free_tiles}** free slots inside the size it already
 needs. Going past that doubles the sprite ROM, which is allowed but
 worth knowing before it happens.
 
-**5. Call it.** Four lines in your own source:
+**5. Turn off the BIOS logo.** At power on the BIOS draws its own logo from the
+first sprite tiles of your cartridge. Those are the movie's now, so the logo
+comes out as scrambled film. This header setting skips it:
+
+```make
+LDFLAGS += -Wl,--defsym=rom_eye_catcher_mode=2
+```
+
+**6. Call it.** Four lines in your own source:
 
 ```c
 #include "fmv.h"
@@ -252,6 +260,14 @@ options.lspc_mode = MY_AUTOANIMATION_SPEED << 8;
 options.fix_source = FMV_FIX_BOARD;
 options.palette_bank = 1;
 options.prom_bank = 3;
+```
+
+Select your palette bank yourself before you upload your first colours. A
+BIOS may leave either bank active, and colours written into bank 1 vanish when
+the movie hands back bank 0:
+
+```c
+*REG_PALBANK0 = 0;
 ```
 
 **The palette base is a bake-time choice, not a runtime one.** A palette

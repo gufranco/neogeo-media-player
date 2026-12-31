@@ -1027,6 +1027,9 @@ than added to. A cartridge target takes its content from its first
 prerequisite, so leaving the stock line in place would build the
 ROM from the logo the template ships instead of from the movie.
 
+The link sets the header's eye-catcher mode to 2. The BIOS draws its logo
+from the cartridge's first sprite tiles, and those are the movie's.
+
 #### `apply`
 
 Rewrite a stock project's two editable files in place.

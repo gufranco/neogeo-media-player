@@ -209,6 +209,9 @@ from a damaged ROM.
 - **objdump needs `-dr`.** An unlinked `jsr` prints as `jsr 0`, and only the
   relocation names the callee. A static function in another section is
   relocated against the section, such as `.text+0x1a4`.
+- **A BIOS leaves whichever palette bank it likes active.** The library hands
+  back bank 0, so a game that uploads colours without selecting a bank can come
+  back from a film to a black screen. The cutscene example selects bank 0 first.
 - **ngdevkit's header defaults the eye-catcher to the BIOS.** Byte `0x114`
   is 0 unless the link sets `rom_eye_catcher_mode`, and the BIOS then draws
   its logo from the cartridge's own tiles, which here are film tiles.
@@ -265,6 +268,9 @@ These changes have not run on a board.
 - `fmv_play` counts only a press made while the film plays as a skip.
 - A picture smaller than the screen sits in a black border: the cartridge
   sets the backdrop to black and the film leaves palette bank 255 alone.
+- The cutscene example opens on its title and waits for Start, skips the BIOS
+  logo, selects palette bank 0 itself, and carries the movie's sound driver by
+  default.
 
 The gaps against the family's requirements are listed in the state section of
 [FAMILY.md](FAMILY.md).

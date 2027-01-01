@@ -268,6 +268,8 @@ That choice has a price, paid deliberately:
 | `DESIGN.md` | Why each part of the code is shaped as it is, with the measurements behind it. Source files carry none of this |
 | [`CHANGELOG.md`](CHANGELOG.md) | What was tried, measured and rejected, and what each failure cost |
 | [`RELEASES.md`](RELEASES.md) | The version history, generated from commit subjects |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to report a problem, set up, and send a change |
+| [`SECURITY.md`](SECURITY.md) | Where to report a security problem in private, and which version gets the fix |
 | `Dockerfile` | A player's toolchain image: base by digest, packages from a dated snapshot, every third-party package by exact version and SHA-256 |
 | `Makefile` | A player's `rom`, `analyse`, `timing`, `hooks`, `shell`, `clean`, `distclean`, each running in the image as the calling user. The core carries `hooks` and `clean` |
 | `.githooks/pre-commit` | Format, lint, types and tests on every commit, plus a player's hardware gates when a staged path can change the player |
@@ -291,10 +293,11 @@ That choice has a price, paid deliberately:
   colour channel takes each by its share of light, never by its code value.
   The core's two-entry palette mix weighs by Oklab distance: weighing it by
   light measured 0.3% to 1.6% worse on the Game Gear, because the entries it
-  mixes sit close together. The Neo Geo draws its dither through the core's
-  sixteen-pick pattern dither instead, which beat the two-entry mix and four
-  picks on all six of its films; on the Master System and the Game Gear it lost or
-  split in every form measured, so they keep the two-entry mix.
+  mixes sit close together. Every tile a player sends is then
+  drawn by the core's dot search, `fmvcore.dots`, which moves pixels until the
+  tile, blurred, sits closest to the film. The Master System and the Game Gear
+  start that search from the two-entry mix, the Neo Geo from each pixel's
+  nearest entry.
 - **Nothing aimed at a CRT.** A dither is allowed when it raises the picture's
   quality on a sharp screen. No composite model and no technique that needs a
   display to blend colours the console cannot show.

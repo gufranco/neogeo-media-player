@@ -526,6 +526,8 @@ uv --project tools run python tools/scripts/fetch_clips.py
 | [`docs/quality-ladder.md`](docs/quality-ladder.md) | 全部 35 級及其設定 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 嘗試過、量度過及否決過的做法，以及每次失敗的代價 |
 | [`RELEASES.md`](RELEASES.md) | 由提交標題生成的版本記錄 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 如何報告問題、設定環境及提交修改 |
+| [`SECURITY.md`](SECURITY.md) | 如何私下報告保安問題 |
 | [`Dockerfile`](Dockerfile) | 工具鏈映像，每個套件都固定版本，ngdevkit 套件按 SHA-256 固定 |
 | [`tools/clips.manifest.json`](tools/clips.manifest.json) | 回歸測試影片：身分、鳴謝及授權，從不包含影片本身 |
 

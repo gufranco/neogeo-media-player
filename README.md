@@ -535,6 +535,8 @@ Coverage is gated at 100% of every file in [CI](.github/workflows/ci.yml), which
 | [`docs/quality-ladder.md`](docs/quality-ladder.md) | All 35 rungs with their settings |
 | [`CHANGELOG.md`](CHANGELOG.md) | What was tried, measured and rejected, and what each failure cost |
 | [`RELEASES.md`](RELEASES.md) | Version history, generated from commit subjects |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to report a problem, set up, and send a change |
+| [`SECURITY.md`](SECURITY.md) | Where to report a security problem in private |
 | [`Dockerfile`](Dockerfile) | The toolchain image, with every package pinned by version and the ngdevkit packages by SHA-256 |
 | [`tools/clips.manifest.json`](tools/clips.manifest.json) | The regression films: identity, credit and licence, never the films |
 

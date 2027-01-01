@@ -526,6 +526,8 @@ uv --project tools run python tools/scripts/fetch_clips.py
 | [`docs/quality-ladder.md`](docs/quality-ladder.md) | 35段すべてとその設定 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 試したこと、測定したこと、却下したこと、そして各失敗の代償 |
 | [`RELEASES.md`](RELEASES.md) | コミットの件名から生成したバージョン履歴 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 問題の報告、環境の準備、変更の送り方 |
+| [`SECURITY.md`](SECURITY.md) | セキュリティ上の問題を非公開で報告する方法 |
 | [`Dockerfile`](Dockerfile) | ツールチェーンのイメージ。すべてのパッケージをバージョンで、ngdevkitのパッケージをSHA-256で固定しています |
 | [`tools/clips.manifest.json`](tools/clips.manifest.json) | 回帰用の映像の識別情報、クレジット、ライセンス。映像そのものは含みません |
 

@@ -1,6 +1,6 @@
 [project]
 name = "neogeomedia"
-version = "3.4.0"
+version = "4.0.0"
 description = "Offline baker that turns a video file into a Neo Geo AES cartridge movie ROM"
 requires-python = ">=3.14"
 license = "MIT"

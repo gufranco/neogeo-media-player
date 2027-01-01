@@ -1,3 +1,22 @@
+# [4.0.0](https://github.com/gufranco/neogeo-media-player/compare/v3.4.0...v4.0.0) (2027-01-01)
+
+
+* feat!: match every control, flag and screen ([c6f58a9](https://github.com/gufranco/neogeo-media-player/commit/c6f58a9532602a7e70468bdc2798ebef723fd11f))
+
+
+### Bug Fixes
+
+* **example:** show the title again after a film ([c473238](https://github.com/gufranco/neogeo-media-player/commit/c4732386528d0812101c61f9b909b7768b4bdbb4))
+
+
+### BREAKING CHANGES
+
+* the cartridge is named after the film,
+build/<film>.neo and .zip, unless --output says otherwise. Exit codes
+are 0 done, 2 a bad request, 3 a film that does not fit, 4 a console
+limit broken and 5 a tool that failed. The figures print as text, and as
+JSON only through --report. fmv_play can also return FMV_REFUSED.
+
 # [3.4.0](https://github.com/gufranco/neogeo-media-player/compare/v3.3.3...v3.4.0) (2026-12-30)
 
 
